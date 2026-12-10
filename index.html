@@ -183,9 +183,12 @@
                 <button class="ltab" data-tab="tree" onclick="switchSubTab(this, 'tree')">🌳 Ağaç</button>
             </div>
             <div class="group">
-                <button class="btn" style="padding:3px 8px; font-size:11.5px;" onclick="copyFromOtherWorkspace()">📋 Kendime Al</button>
-                <button class="btn" style="padding:3px 8px; font-size:11.5px;" onclick="formatCode()">✨</button>
-                <button class="btn" style="padding:3px 8px; font-size:11.5px;" onclick="downloadHtml()">⬇️</button>
+                <button class="btn" style="padding:3px 7px; font-size:11.5px;" onclick="copyFromOtherWorkspace()" title="Karşıdaki kodu kendi editörüme al">📋 Kendime Al</button>
+                <label for="htmlFileInput" class="file-btn soft-blue" style="padding:3px 7px; font-size:11.5px;" title="Bilgisayardan tam HTML dosyası yükle">📂 Aç</label>
+                <input type="file" id="htmlFileInput" accept=".html,.htm" hidden>
+                <button class="btn" style="padding:3px 7px; font-size:11.5px;" onclick="formatCode()" title="Kodu Hizala">✨</button>
+                <button class="btn soft-green" style="padding:3px 7px; font-size:11.5px;" onclick="downloadHtml()" title="HTML İndir (Ctrl+S)">⬇️</button>
+                <button class="btn soft-red" style="padding:3px 7px; font-size:11.5px;" onclick="clearActiveCode()" title="Kodları Temizle">🗑️</button>
             </div>
         </div>
 
@@ -451,8 +454,8 @@ require(['vs/editor/editor.main'], async function () {
     const params = new URLSearchParams(window.location.search);
     if (params.get('sinif')) $('roomInput').value = params.get('sinif');
 
-    let tCode = localStorage.getItem('wk_t') || (curriculumData.dersler[0]?.code || curriculumData.dersler[0]?.kod || '');
-    let sCode = localStorage.getItem('wk_s') || '<!DOCTYPE html>\n<html lang="tr">\n<head><meta charset="UTF-8"></head>\n<body><h2>Kursiyer Çalışma Alanı</h2></body>\n</html>';
+    let tCode = localStorage.getItem('wk_t') ?? (curriculumData.dersler[0]?.code || curriculumData.dersler[0]?.kod || '');
+    let sCode = localStorage.getItem('wk_s') ?? '<!DOCTYPE html>\n<html lang="tr">\n<head><meta charset="UTF-8"></head>\n<body><h2>Kursiyer Çalışma Alanı</h2></body>\n</html>';
 
     ['teacher', 'student'].forEach((ws, idx) => {
         const code = idx === 0 ? tCode : sCode;
@@ -460,7 +463,8 @@ require(['vs/editor/editor.main'], async function () {
             full: monaco.editor.createModel(code, 'html'),
             html: monaco.editor.createModel('', 'html'),
             css:  monaco.editor.createModel('', 'css'),
-            js:   monaco.editor.createModel('', 'javascript')
+            js:   monaco.editor.createModel('', 'javascript'),
+            meta: { htmlAttrs: 'lang="tr"', headExtras: '<meta charset="UTF-8">', bodyAttrs: '', externalScripts: '' }
         };
         parseToParts(ws, code);
     });
@@ -485,7 +489,6 @@ require(['vs/editor/editor.main'], async function () {
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, downloadHtml);
 
-    // Eğer ?sinif= yoksa ve daha önce aynı sekmede eğitmen girişi yapıldıysa koru
     if (!params.get('sinif') && sessionStorage.getItem('wk_is_teacher') === '1') {
         setRole(true);
     } else {
@@ -500,13 +503,58 @@ require(['vs/editor/editor.main'], async function () {
     }
 });
 
+// ====================================================
+// HASSAS VE KAYIPSIZ HTML / CSS / JS PARSER & COMPOSER
+// ====================================================
+function attrsToString(el) {
+    if (!el || !el.attributes || el.attributes.length === 0) return '';
+    return Array.from(el.attributes).map(a => a.value === '' ? a.name : `${a.name}="${a.value.replace(/"/g, '&quot;')}"`).join(' ');
+}
+
 function parseToParts(ws, htmlStr) {
     isUpdating = true;
-    const doc = new DOMParser().parseFromString(htmlStr || '', 'text/html');
-    const cssText = Array.from(doc.querySelectorAll('style')).map(s => s.innerHTML).join('\n').trim();
-    const jsText = Array.from(doc.body.querySelectorAll('script:not([src])')).map(s => s.innerHTML).join('\n').trim();
-    const bodyClone = doc.body.cloneNode(true); bodyClone.querySelectorAll('script').forEach(s => s.remove());
+    const raw = htmlStr || '';
+    if (!raw.trim()) {
+        workspaces[ws].meta = { htmlAttrs: 'lang="tr"', headExtras: '<meta charset="UTF-8">', bodyAttrs: '', externalScripts: '' };
+        ['html', 'css', 'js'].forEach(k => { if (workspaces[ws][k].getValue() !== '') workspaces[ws][k].setValue(''); });
+        isUpdating = false;
+        return;
+    }
+
+    const doc = new DOMParser().parseFromString(raw, 'text/html');
+
+    // 1. <html> ve <body> attribute'larını kaybetme (class, data-*, lang vb.)
+    const htmlAttrs = attrsToString(doc.documentElement) || 'lang="tr"';
+    const bodyAttrs = attrsToString(doc.body);
+
+    // 2. <head> içindeki <style> ve inline <script> dışındaki TÜM etiketleri (meta, title, link, CDN script[src]) koru
+    const headClone = doc.head.cloneNode(true);
+    headClone.querySelectorAll('style, script:not([src])').forEach(el => el.remove());
+    const headExtras = headClone.innerHTML.trim();
+
+    // 3. CSS: Hem <head> hem <body> içindeki tüm <style> içeriklerini textContent ile al (CSS '>' seçicisi bozulmaz!)
+    const cssText = Array.from(doc.querySelectorAll('style'))
+        .map(s => s.textContent.replace(/^\n+|\n+$/g, ''))
+        .filter(Boolean)
+        .join('\n\n');
+
+    // 4. JS: Tüm inline <script:not([src])> bloklarını textContent ile al (JS <, >, && operatörleri bozulmaz!)
+    const jsText = Array.from(doc.querySelectorAll('script:not([src])'))
+        .map(s => s.textContent.replace(/^\n+|\n+$/g, ''))
+        .filter(Boolean)
+        .join('\n\n');
+
+    // 5. Body içindeki harici <script src="..."> etiketlerini sakla
+    const externalScripts = Array.from(doc.body.querySelectorAll('script[src]'))
+        .map(s => s.outerHTML)
+        .join('\n');
+
+    // 6. Body HTML içeriği (<style> ve <script> blokları temizlenmiş saf içerik)
+    const bodyClone = doc.body.cloneNode(true);
+    bodyClone.querySelectorAll('style, script').forEach(s => s.remove());
     const bodyText = bodyClone.innerHTML.trim();
+
+    workspaces[ws].meta = { htmlAttrs, headExtras, bodyAttrs, externalScripts };
 
     if (workspaces[ws].html.getValue() !== bodyText) workspaces[ws].html.setValue(bodyText);
     if (workspaces[ws].css.getValue() !== cssText) workspaces[ws].css.setValue(cssText);
@@ -516,10 +564,28 @@ function parseToParts(ws, htmlStr) {
 
 function composeFromParts(ws) {
     isUpdating = true;
-    const doc = new DOMParser().parseFromString(workspaces[ws].full.getValue() || '', 'text/html');
-    const headExtras = Array.from(doc.head.querySelectorAll('meta, link, title')).map(e => e.outerHTML).join('\n') || '<meta charset="UTF-8">';
-    const full = `<!DOCTYPE html>\n<html lang="tr">\n<head>\n${headExtras}\n    <style>\n${workspaces[ws].css.getValue()}\n    </style>\n</head>\n<body>\n${workspaces[ws].html.getValue()}\n    <script>\n${workspaces[ws].js.getValue()}\n    <\/script>\n</body>\n</html>`;
-    workspaces[ws].full.setValue(full); isUpdating = false; afterCodeChange(ws, full);
+    const m = workspaces[ws].meta || { htmlAttrs: 'lang="tr"', headExtras: '<meta charset="UTF-8">', bodyAttrs: '', externalScripts: '' };
+    const htmlCode = workspaces[ws].html.getValue();
+    const cssCode = workspaces[ws].css.getValue();
+    const jsCode = workspaces[ws].js.getValue();
+
+    const styleBlock = cssCode.trim() ? `\n    <style>\n${cssCode}\n    </style>` : '';
+    const extScriptsBlock = m.externalScripts ? `\n    ${m.externalScripts}` : '';
+    const jsBlock = jsCode.trim() ? `\n    <script>\n${jsCode}\n    <\/script>` : '';
+
+    const full = `<!DOCTYPE html>
+<html${m.htmlAttrs ? ' ' + m.htmlAttrs : ''}>
+<head>
+${m.headExtras ? m.headExtras : '    <meta charset="UTF-8">'}${styleBlock}
+</head>
+<body${m.bodyAttrs ? ' ' + m.bodyAttrs : ''}>
+${htmlCode}${extScriptsBlock}${jsBlock}
+</body>
+</html>`;
+
+    workspaces[ws].full.setValue(full);
+    isUpdating = false;
+    afterCodeChange(ws, full);
 }
 
 function afterCodeChange(ws, code) {
@@ -544,6 +610,34 @@ function applyFullCode(ws, code, keepCursor = false) {
         if (activeSubTab === 'tree') renderTreeView();
     }
 }
+
+// KODLARI TEMİZLE & FILE INPUT FULL HTML YÜKLE
+function clearActiveCode() {
+    const canWrite = collabMode || (isTeacher && activeWorkspace === 'teacher') || (!isTeacher && activeWorkspace === 'student');
+    if (!canWrite) { alert('Salt okunur sekmeyi temizleyemezsiniz. Önce kendi alanınıza geçin.'); return; }
+    if (!confirm('Aktif editördeki tüm HTML, CSS ve JS kodları temizlensin mi?')) return;
+    applyFullCode(activeWorkspace, '');
+    clearConsole();
+    triggerSync(activeWorkspace, '');
+}
+
+$('htmlFileInput').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const canWrite = collabMode || (isTeacher && activeWorkspace === 'teacher') || (!isTeacher && activeWorkspace === 'student');
+    if (!canWrite) {
+        alert('Bu alan salt okunur. Dosya kendi çalışma alanınıza yüklenecek.');
+        switchWorkspace(isTeacher ? 'teacher' : 'student');
+    }
+    const r = new FileReader();
+    r.onload = ev => {
+        const ws = isTeacher ? 'teacher' : (collabMode ? activeWorkspace : 'student');
+        applyFullCode(ws, ev.target.result);
+        switchWorkspace(ws);
+        triggerSync(ws, ev.target.result);
+    };
+    r.readAsText(f);
+    e.target.value = '';
+};
 
 function switchWorkspace(ws) {
     activeWorkspace = ws;
@@ -613,11 +707,15 @@ function renderPreview() {
     clearTimeout(previewTimer);
     previewTimer = setTimeout(() => {
         const ws = activeWorkspace;
-        const doc = new DOMParser().parseFromString(workspaces[ws].full.getValue() || '', 'text/html');
-        const headExtras = Array.from(doc.head.querySelectorAll('meta, link, title')).map(e => e.outerHTML).join('\n');
-        const cssHtml = layerCss ? `<style>${workspaces[ws].css.getValue()}<\/style>` : '';
-        const bodyHtml = workspaces[ws].html.getValue();
-        const jsHtml = layerJs ? `<script>${workspaces[ws].js.getValue()}<\/script>` : '';
+        const m = workspaces[ws].meta || { htmlAttrs: 'lang="tr"', headExtras: '', bodyAttrs: '', externalScripts: '' };
+        const cssCode = workspaces[ws].css.getValue();
+        const jsCode = workspaces[ws].js.getValue();
+        const htmlCode = workspaces[ws].html.getValue();
+
+        const cssHtml = (layerCss && cssCode.trim()) ? `<style>${cssCode}<\/style>` : '';
+        const extHtml = layerJs ? (m.externalScripts || '') : '';
+        const jsHtml = (layerJs && jsCode.trim()) ? `<script>${jsCode}<\/script>` : '';
+
         const bridge = `<script>(function(){
             const post=(t,p)=>window.parent.postMessage({source:'wk-live',type:t,payload:p},'*');
             ['log','warn','error'].forEach(fn=>{const o=console[fn];console[fn]=function(){post('console',{level:fn,msg:Array.from(arguments).map(a=>typeof a==='object'?JSON.stringify(a):String(a)).join(' ')});o.apply(console,arguments);};});
@@ -629,7 +727,8 @@ function renderPreview() {
             document.addEventListener('mouseover',e=>{if(!inspectActive)return;if(lastI)lastI.style.outline='';lastI=e.target;lastI.style.outline='2px dashed #9333EA';const r=lastI.getBoundingClientRect();post('inspect','<'+lastI.tagName.toLowerCase()+'> '+Math.round(r.width)+'x'+Math.round(r.height)+'px');},true);
             window.addEventListener('DOMContentLoaded',()=>{if(!${xrayOn})return;document.querySelectorAll('header,nav,main,section,article,aside,footer').forEach(el=>{el.style.outline='1.5px dashed #EA580C';if(getComputedStyle(el).position==='static')el.style.position='relative';const l=document.createElement('span');const t=el.tagName.toLowerCase();l.textContent=${divMode}?'<div class="'+t+'">':'<'+t+'>';l.style.cssText='position:absolute;top:-9px;left:6px;font:700 10px monospace;padding:1px 5px;border:1px solid #18181B;border-radius:4px;z-index:9999;background:'+(${divMode}?'#F3E8FF;color:#6B21A8;':'#FFEDD5;color:#C2410C;');el.appendChild(l);});});
         })();<\/script>`;
-        $('previewIframe').srcdoc = `<!DOCTYPE html><html lang="tr"><head>${headExtras}${cssHtml}${bridge}</head><body>${bodyHtml}${jsHtml}</body></html>`;
+
+        $('previewIframe').srcdoc = `<!DOCTYPE html><html ${m.htmlAttrs}><head>${m.headExtras}${cssHtml}${bridge}</head><body ${m.bodyAttrs}>${htmlCode}${extHtml}${jsHtml}</body></html>`;
     }, 150);
 }
 window.addEventListener('message', e => {
@@ -662,7 +761,15 @@ function renderCurriculum(filter = '') {
         const title = l.title || l.baslik || `Ders ${i + 1}`, summary = l.summary || l.ozet || '', hw = l.homework || l.odev || '', code = l.code || l.kod || '';
         const card = document.createElement('div'); card.className = 'lesson-card' + ((l.id || i) === currentLessonId ? ' current' : '');
         card.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;"><strong style="font-size:13.5px;">${title}</strong><span style="font-size:11px;color:var(--muted);">${l.duration || ''}</span></div>${summary ? `<div style="font-size:12px;color:#3F3F46;">🎯 ${summary}</div>` : ''}${hw ? `<div style="font-size:11.5px;color:var(--c-head-ink);">📝 Ödev: ${hw}</div>` : ''}`;
-        card.onclick = () => { currentLessonId = l.id || i; applyFullCode('teacher', code); triggerSync('teacher', code); switchWorkspace('teacher'); renderCurriculum($('lessonSearch').value); toggleLeftPanel(); };
+        card.onclick = () => {
+            currentLessonId = l.id || i;
+            applyFullCode('teacher', code);
+            triggerSync('teacher', code);
+            if (activeConn?.open) activeConn.send({ type: 'focus-teacher' });
+            switchWorkspace('teacher');
+            renderCurriculum($('lessonSearch').value);
+            toggleLeftPanel();
+        };
         box.appendChild(card);
     });
 }
@@ -706,38 +813,28 @@ function toggleBlueprint() { $('boardWrap').classList.toggle('blueprint'); }
 function clearBoard() { fCanvas.clear(); }
 function downloadBoardPng() { const a = document.createElement('a'); a.href = fCanvas.toDataURL({ format: 'png' }); a.download = 'blueboard.png'; a.click(); }
 
-// PEERJS CANLI ODA + OTOMATİK YENİDEN BAĞLANMA
 function openPinModal() {
     if (isTeacher) { if (confirm('Kursiyer moduna geçilsin mi?')) setRole(false); return; }
-    openModal('pinModal');
-    setTimeout(() => { $('pinInput').focus(); $('pinInput').select(); }, 50);
+    openModal('pinModal'); setTimeout(() => { $('pinInput').focus(); $('pinInput').select(); }, 50);
 }
 function verifyPin() {
-    if ($('pinInput').value.trim() === TEACHER_PIN) {
-        closeModal('pinModal');
-        $('pinInput').value = '';
-        setRole(true);
-    } else {
-        alert('Hatalı PIN! (Varsayılan: 1234)');
-    }
+    if ($('pinInput').value.trim() === TEACHER_PIN) { closeModal('pinModal'); $('pinInput').value = ''; setRole(true); }
+    else alert('Hatalı PIN! (Varsayılan: 1234)');
 }
 function setRole(t) {
-    isTeacher = t;
-    sessionStorage.setItem('wk_is_teacher', t ? '1' : '0');
+    isTeacher = t; sessionStorage.setItem('wk_is_teacher', t ? '1' : '0');
     document.body.className = t ? 'is-teacher' : 'is-student';
     $('roleBadge').textContent = t ? 'EĞİTMEN' : 'KURSİYER';
     $('roleBtn').textContent = t ? '👨‍🎓 Çıkış' : '🔑 Eğitmen Modu';
     $('roleBtn').className = t ? 'btn' : 'btn soft-amber';
-    clearInterval(retryTimer);
-    switchWorkspace(t ? 'teacher' : 'student');
+    clearInterval(retryTimer); switchWorkspace(t ? 'teacher' : 'student');
     if (peer) { peer.destroy(); peer = null; activeConn = null; setConn('⚪ Çevrimdışı', '#F4F4F5'); }
 }
 function setConn(txt, bg) { $('connPill').textContent = txt; $('connPill').style.background = bg; }
 function cleanRoomId() { return PEER_PREFIX + ($('roomInput').value.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '') || 'ders-101'); }
 
 function startTeacherSession() {
-    clearInterval(retryTimer);
-    if (peer) peer.destroy(); setConn('🟡 Oda açılıyor...', 'var(--c-js-bg)');
+    clearInterval(retryTimer); if (peer) peer.destroy(); setConn('🟡 Oda açılıyor...', 'var(--c-js-bg)');
     peer = new Peer(cleanRoomId());
     peer.on('open', () => { setConn('🟡 Kursiyer Bekleniyor', 'var(--c-js-bg)'); $('copyInviteBtn').style.display = 'inline-flex'; });
     peer.on('connection', c => { activeConn = c; setupConn(c); });
@@ -748,52 +845,38 @@ function connectAsStudent() {
     clearInterval(retryTimer);
     const attemptConnect = () => {
         if (isTeacher || (activeConn && activeConn.open)) { clearInterval(retryTimer); return; }
-        if (peer) peer.destroy();
-        setConn('🟡 Eğitmen Bekleniyor...', 'var(--c-js-bg)');
+        if (peer) peer.destroy(); setConn('🟡 Eğitmen Bekleniyor...', 'var(--c-js-bg)');
         peer = new Peer();
-        peer.on('open', () => {
-            const conn = peer.connect(cleanRoomId(), { reliable: true });
-            activeConn = conn;
-            setupConn(conn);
-        });
-        peer.on('error', () => {
-            setConn('🟡 Eğitmen Odayı Açmadı (Tekrar deneniyor...)', 'var(--c-js-bg)');
-        });
+        peer.on('open', () => { const conn = peer.connect(cleanRoomId(), { reliable: true }); activeConn = conn; setupConn(conn); });
+        peer.on('error', () => setConn('🟡 Eğitmen Odayı Açmadı (Bekleniyor...)', 'var(--c-js-bg)'));
     };
-    attemptConnect();
-    retryTimer = setInterval(attemptConnect, 3500);
+    attemptConnect(); retryTimer = setInterval(attemptConnect, 3500);
 }
 
 function setupConn(conn) {
     conn.on('open', () => {
-        clearInterval(retryTimer);
-        setConn('🟢 Canlı Bağlı', 'var(--c-ok-bg)');
+        clearInterval(retryTimer); setConn('🟢 Canlı Bağlı', 'var(--c-ok-bg)');
         const myWs = isTeacher ? 'teacher' : 'student';
         conn.send({ type: 'ws-sync', ws: myWs, code: workspaces[myWs].full.getValue() });
         if (isTeacher) conn.send({ type: 'collab', enabled: collabMode });
+        else { switchWorkspace('teacher'); if ($('rightDrawer').classList.contains('open')) toggleRightDrawer(); }
     });
     conn.on('data', d => {
         if (d.type === 'ws-sync') { applyFullCode(d.ws, d.code, true); if (activeWorkspace !== d.ws) $(d.ws === 'teacher' ? 'pulseTeacher' : 'pulseStudent').style.display = 'inline-block'; }
-        else if (d.type === 'collab') { collabMode = d.enabled; updateReadOnlyUI(); appendChat('Sistem', d.enabled ? '🤝 Ortak yazım açıldı!' : '🔒 Ortak yazım kapatıldı.', false); }
+        else if (d.type === 'focus-teacher') { if (!isTeacher) switchWorkspace('teacher'); }
+        else if (d.type === 'collab') { collabMode = d.enabled; if (d.enabled && !isTeacher) switchWorkspace('teacher'); updateReadOnlyUI(); appendChat('Sistem', d.enabled ? '🤝 Ortak yazım açıldı!' : '🔒 Ortak yazım kapatıldı.', false); }
         else if (d.type === 'chat') appendChat(d.sender, d.msg, false);
         else if (d.type === 'file') addFileToHistory(d.name, d.size, d.data, false);
         else if (d.type === 'board-sync') { if (!$('leftPanel').classList.contains('open')) toggleLeftPanel(); switchLeftTab('board'); if (fCanvas) { isBoardSyncing = true; fCanvas.loadFromJSON(d.json, () => { fCanvas.renderAll(); isBoardSyncing = false; }); } }
     });
-    conn.on('close', () => {
-        setConn('🟡 Bağlantı Koptu', 'var(--c-js-bg)');
-        activeConn = null;
-        if (!isTeacher) connectAsStudent();
-    });
+    conn.on('close', () => { setConn('🟡 Bağlantı Koptu', 'var(--c-js-bg)'); activeConn = null; if (!isTeacher) connectAsStudent(); });
 }
 
 let syncTimer;
 function triggerSync(ws, code) { if (activeConn?.open) { clearTimeout(syncTimer); syncTimer = setTimeout(() => activeConn.send({ type: 'ws-sync', ws, code }), 220); } }
 function toggleCollabMode() { collabMode = !collabMode; $('btnCollab').textContent = `🤝 Ortak Yazım${collabMode ? ': AÇIK' : ''}`; $('btnCollab').classList.toggle('active', collabMode); updateReadOnlyUI(); if (activeConn?.open) activeConn.send({ type: 'collab', enabled: collabMode }); }
 
-function getInviteUrl() {
-    const base = window.location.protocol === 'file:' ? PUBLIC_URL : `${window.location.origin}${window.location.pathname}`;
-    return `${base}?sinif=${encodeURIComponent($('roomInput').value.trim())}`;
-}
+function getInviteUrl() { const base = window.location.protocol === 'file:' ? PUBLIC_URL : `${window.location.origin}${window.location.pathname}`; return `${base}?sinif=${encodeURIComponent($('roomInput').value.trim())}`; }
 function copyInviteLink() { navigator.clipboard.writeText(getInviteUrl()).then(() => alert('Ortak Ders Linki Kopyalandı:\n\n' + getInviteUrl())); }
 function waSendInvite() { window.open(`https://wa.me/?text=${encodeURIComponent('Canlı kod dersimiz başlıyor! Katılım linkimiz:\n' + getInviteUrl())}`, '_blank'); }
 function openInCodePen() { $('codepenData').value = JSON.stringify({ title: 'Bilgi Beceri Canlı Ders', html: workspaces[activeWorkspace].html.getValue(), css: workspaces[activeWorkspace].css.getValue(), js: workspaces[activeWorkspace].js.getValue() }); $('codepenForm').submit(); }
