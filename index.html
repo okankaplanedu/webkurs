@@ -20,8 +20,7 @@
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg-app); color: var(--ink); height: 100vh; display: flex; flex-direction: column; overflow: hidden; user-select: none; }
 
-        /* Üst bar lazerin üstünde kalmalı (z-index: 95) ki lazer kapatılabilsin */
-        header.topbar { min-height: 48px; background: var(--bg-panel); border-bottom: var(--border); padding: 4px 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px; z-index: 95; flex-wrap: wrap; position: relative; }
+        header.topbar { min-height: 48px; background: var(--bg-panel); border-bottom: var(--border); padding: 4px 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px; z-index: 40; flex-wrap: wrap; }
         .group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
         .brand { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
         .pill { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border: var(--border); border-radius: 99px; background: var(--c-css-bg); color: var(--c-css-ink); }
@@ -122,10 +121,6 @@
         .chat-msg.me { align-self: flex-end; background: var(--c-ok-bg); }
         .chat-input-bar { padding: 8px 10px; border-top: var(--border); display: flex; gap: 6px; background: #fff; }
 
-        /* Lazer sadece çalışma alanını kaplar, üst bara dokunmaz */
-        #laserCanvas { position: fixed; top: 48px; left: 0; width: 100vw; height: calc(100vh - 48px); z-index: 88; pointer-events: none; }
-        #laserCanvas.active { pointer-events: auto; cursor: crosshair; }
-
         .modal-backdrop { position: fixed; inset: 0; background: rgba(24,24,27,0.45); backdrop-filter: blur(2px); z-index: 999; display: none; align-items: center; justify-content: center; }
         .modal-backdrop.open { display: flex; }
         .modal-box { background: var(--bg-panel); border: var(--border); border-radius: 12px; width: min(360px, 92vw); overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.2); }
@@ -152,7 +147,6 @@
         <span class="pill" id="connPill" style="background:#F4F4F5; color:var(--ink);">⚪ Çevrimdışı</span>
         <button class="btn soft-blue" id="btnToggleLeft" onclick="toggleLeftPanel()">📚 <span class="teacher-only">Dersler &amp; </span>🎨 Tahta</button>
         <button class="btn teacher-only" id="btnCollab" onclick="toggleCollabMode()">🤝 Ortak Yazım</button>
-        <button class="btn teacher-only" id="btnLaser" onclick="toggleLaser()" title="Lazer (Alt+L veya ESC ile kapat)">🔴 Lazer</button>
     </div>
 
     <div class="ws-switcher">
@@ -349,7 +343,6 @@
 </div>
 
 <form id="codepenForm" action="https://codepen.io/pen/define" method="POST" target="_blank" style="display:none;"><input type="hidden" name="data" id="codepenData"></form>
-<canvas id="laserCanvas"></canvas>
 
 <script>
 window.MonacoEnvironment = {
@@ -784,7 +777,6 @@ function setRole(t) {
     $('roleBadge').textContent = t ? 'EĞİTMEN' : 'KURSİYER';
     $('roleBtn').textContent = t ? '👨‍🎓 Çıkış' : '🔑 Eğitmen Modu';
     $('roleBtn').className = t ? 'btn' : 'btn soft-amber';
-    if (!t && laserOn) toggleLaser();
     clearInterval(retryTimer); switchWorkspace(t ? 'teacher' : 'student');
     if (peer) { peer.destroy(); peer = null; activeConn = null; setConn('⚪ Çevrimdışı', '#F4F4F5'); }
 }
@@ -822,10 +814,6 @@ function setupConn(conn) {
     conn.on('data', d => {
         if (d.type === 'ws-sync') { applyFullCode(d.ws, d.code, true); if (activeWorkspace !== d.ws) $(d.ws === 'teacher' ? 'pulseTeacher' : 'pulseStudent').style.display = 'inline-block'; }
         else if (d.type === 'focus-teacher') { if (!isTeacher) switchWorkspace('teacher'); }
-        else if (d.type === 'laser') {
-            // Karşıdan gelen oransal lazer noktasını kendi ekran boyutuna çevirip çiz
-            laserPts.push({ x: d.nx * lCanvas.width, y: d.ny * lCanvas.height, t: Date.now(), br: !!d.br });
-        }
         else if (d.type === 'collab') { collabMode = d.enabled; if (d.enabled && !isTeacher) switchWorkspace('teacher'); updateReadOnlyUI(); appendChat('Sistem', d.enabled ? '🤝 Ortak yazım açıldı!' : '🔒 Ortak yazım kapatıldı.', false); }
         else if (d.type === 'chat') appendChat(d.sender, d.msg, false);
         else if (d.type === 'file') addFileToHistory(d.name, d.size, d.data, false);
@@ -864,66 +852,6 @@ function addFileToHistory(name, size, dataUrl, isMe) {
     $('fileHistoryList').prepend(item);
     if (!isMe && !$('rightDrawer').classList.contains('open')) { unreadChats++; $('chatBadge').textContent = unreadChats; $('chatBadge').classList.add('show'); }
 }
-
-// DÜZELTİLMİŞ & CANLI SENKRONLU LAZER İŞARETÇİ
-const lCanvas = $('laserCanvas'), lCtx = lCanvas.getContext('2d');
-let laserOn = false, laserDrawing = false, laserPts = [], hadLaserPts = false, lastLaserSent = 0;
-
-const resizeL = () => { lCanvas.width = window.innerWidth; lCanvas.height = Math.max(100, window.innerHeight - 48); };
-window.addEventListener('resize', resizeL); resizeL();
-
-function toggleLaser() {
-    laserOn = !laserOn;
-    laserDrawing = false;
-    lCanvas.classList.toggle('active', laserOn);
-    $('btnLaser').classList.toggle('active', laserOn);
-    $('btnLaser').textContent = laserOn ? '🔴 Lazer: AÇIK' : '🔴 Lazer';
-}
-window.addEventListener('keydown', e => {
-    if (e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); if (isTeacher) toggleLaser(); }
-    if (e.key === 'Escape' && laserOn) toggleLaser();
-});
-
-function emitLaserPoint(clientX, clientY, isBreak) {
-    const rect = lCanvas.getBoundingClientRect();
-    const x = clientX - rect.left, y = clientY - rect.top;
-    laserPts.push({ x, y, t: Date.now(), br: isBreak });
-
-    const now = Date.now();
-    if (activeConn?.open && (isBreak || now - lastLaserSent > 28)) {
-        lastLaserSent = now;
-        activeConn.send({ type: 'laser', nx: x / lCanvas.width, ny: y / lCanvas.height, br: isBreak });
-    }
-}
-
-lCanvas.addEventListener('mousedown', e => { if (!laserOn) return; laserDrawing = true; emitLaserPoint(e.clientX, e.clientY, true); });
-lCanvas.addEventListener('mousemove', e => { if (laserOn && laserDrawing) emitLaserPoint(e.clientX, e.clientY, false); });
-window.addEventListener('mouseup', () => { laserDrawing = false; });
-
-(function loopLaser() {
-    const now = Date.now();
-    laserPts = laserPts.filter(p => now - p.t < 1400);
-    if (laserPts.length > 0) {
-        hadLaserPts = true;
-        lCtx.clearRect(0, 0, lCanvas.width, lCanvas.height);
-        for (let i = 1; i < laserPts.length; i++) {
-            if (laserPts[i].br) continue;
-            const a = 1 - (now - laserPts[i].t) / 1400;
-            lCtx.beginPath();
-            lCtx.moveTo(laserPts[i - 1].x, laserPts[i - 1].y);
-            lCtx.lineTo(laserPts[i].x, laserPts[i].y);
-            lCtx.strokeStyle = `rgba(239, 68, 68, ${a})`;
-            lCtx.lineWidth = 6 * a;
-            lCtx.lineCap = 'round';
-            lCtx.stroke();
-        }
-    } else if (hadLaserPts) {
-        // Son nokta bittiğinde ekranı mutlaka temizle (takılma olmaz!)
-        lCtx.clearRect(0, 0, lCanvas.width, lCanvas.height);
-        hadLaserPts = false;
-    }
-    requestAnimationFrame(loopLaser);
-})();
 
 function openModal(id) { $(id).classList.add('open'); } function closeModal(id) { $(id).classList.remove('open'); }
 function toggleLayout(m) { document.body.classList.remove('layout-editor', 'layout-preview'); if (m !== 'split') document.body.classList.add('layout-' + m); if (editor) setTimeout(() => editor.layout(), 50); }
