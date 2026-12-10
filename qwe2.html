@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BİLGİ BECERİ // KURSİYER ÇALIŞMA SAYFASI</title>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-app: #F6F6F4; --bg-panel: #FFFFFF; --ink: #18181B; --muted: #71717A;
+            --border: 1px solid #18181B; --border-soft: 1px solid #E4E4E7;
+            --radius: 8px; --shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+            --c-head-bg: #F3E8FF; --c-head-ink: #6B21A8;
+            --c-body-bg: #FFEDD5; --c-body-ink: #C2410C;
+            --c-css-bg:  #E0F2FE; --c-css-ink:  #0369A1;
+            --c-js-bg:   #FEF3C7; --c-js-ink:   #B45309;
+            --c-ok-bg:   #DCFCE7; --c-ok-ink:   #15803D;
+            --c-err-bg:  #FEE2E2; --c-err-ink:  #B91C1C;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg-app); color: var(--ink); height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; user-select: none; }
+        input { user-select: text; }
+
+        header.topbar { min-height: 48px; background: var(--bg-panel); border-bottom: var(--border); padding: 4px 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px; z-index: 40; flex-wrap: wrap; }
+        .group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+        .brand { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
+        .pill { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border: var(--border); border-radius: 99px; background: var(--c-css-bg); color: var(--c-css-ink); }
+
+        .btn, .file-btn { font-family: inherit; font-size: 12px; font-weight: 600; padding: 5px 9px; border: var(--border); border-radius: 7px; background: var(--bg-panel); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; transition: 0.14s; text-decoration: none; }
+        .btn:hover, .file-btn:hover { background: #F4F4F5; }
+        .btn.active { background: var(--ink) !important; color: #fff !important; }
+        .btn.soft-blue { background: var(--c-css-bg); color: var(--c-css-ink); }
+        .btn.soft-green { background: var(--c-ok-bg); color: var(--c-ok-ink); }
+        .btn.soft-red { background: var(--c-err-bg); color: var(--c-err-ink); }
+
+        .badge-count { background: #EF4444; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 99px; display: none; }
+        .badge-count.show { display: inline-block; }
+
+        .ws-switcher { display: inline-flex; padding: 2px; background: var(--bg-app); border: var(--border); border-radius: 8px; gap: 2px; }
+        .ws-btn { border: 1px solid transparent; background: transparent; padding: 4px 10px; border-radius: 6px; font-family: inherit; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+        .ws-btn.active { background: var(--bg-panel); color: var(--ink); border: var(--border); }
+        .pulse-dot { width: 7px; height: 7px; border-radius: 50%; background: #EF4444; display: none; }
+
+        main.workspace { flex: 1; display: flex; gap: 8px; padding: 8px; overflow: hidden; position: relative; }
+        .card-pane { background: var(--bg-panel); border: var(--border); border-radius: var(--radius); box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+        #editorPane { width: 52%; }
+        #previewPane { flex: 1; position: relative; }
+        #resizer { width: 6px; cursor: col-resize; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+
+        .pane-bar { min-height: 38px; padding: 4px 10px; border-bottom: var(--border); background: #FAFAFA; display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+        .lang-tabs { display: flex; gap: 3px; align-items: center; }
+        .ltab { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; font-weight: 700; padding: 4px 8px; border-radius: 6px; border: 1px solid transparent; background: transparent; cursor: pointer; color: var(--muted); }
+        .ltab.active { background: var(--bg-panel); color: var(--ink); border: var(--border); }
+        .ltab[data-tab="css"].active { background: var(--c-css-bg); color: var(--c-css-ink); }
+        .ltab[data-tab="js"].active  { background: var(--c-js-bg);  color: var(--c-js-ink); }
+        .line-pill { font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 700; padding: 2px 6px; border: var(--border-soft); border-radius: 5px; background: #fff; color: var(--muted); }
+
+        #readonlyBanner { background: var(--c-js-bg); color: var(--c-js-ink); border-bottom: var(--border); padding: 4px 10px; font-size: 12px; font-weight: 600; display: none; justify-content: space-between; align-items: center; }
+        .editor-stage { flex: 1; position: relative; overflow: hidden; display: flex; flex-direction: column; }
+        #monacoContainer { flex: 1; width: 100%; height: 100%; }
+        #treeViewBox { flex: 1; overflow-y: auto; padding: 14px; display: none; background: #FFFFFF; user-select: text; }
+
+        .tree-row { display: flex; align-items: center; gap: 6px; padding: 3px 7px; border-radius: 5px; cursor: pointer; font-family: 'JetBrains Mono', monospace; font-size: 13px; border: 1px solid transparent; }
+        .tree-row:hover { background: #F4F4F5; border: var(--border); }
+        .tree-children { margin-left: 16px; padding-left: 10px; border-left: 1px dashed #A1A1AA; }
+        .tree-children.collapsed { display: none; }
+
+        .toggle-chip { font-size: 11.5px; font-weight: 600; padding: 3px 8px; border: var(--border); border-radius: 99px; cursor: pointer; background: var(--bg-panel); }
+        .toggle-chip.on-css  { background: var(--c-css-bg);  color: var(--c-css-ink); }
+        .toggle-chip.on-js   { background: var(--c-js-bg);   color: var(--c-js-ink); }
+        .toggle-chip.on-xray { background: var(--c-body-bg); color: var(--c-body-ink); }
+        .toggle-chip.on-div  { background: var(--c-head-bg); color: var(--c-head-ink); }
+
+        .preview-wrapper { flex: 1; position: relative; background: #F4F4F5; display: flex; justify-content: center; overflow: auto; }
+        iframe#previewIframe { width: 100%; height: 100%; border: none; background: #fff; transition: width 0.2s; }
+        iframe#previewIframe.device-mobile { width: 375px; border-left: var(--border); border-right: var(--border); }
+        iframe#previewIframe.device-tablet { width: 768px; border-left: var(--border); border-right: var(--border); }
+
+        #customAlertBox { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); width: 85%; max-width: 390px; background: #fff; border: var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); z-index: 50; display: none; flex-direction: column; overflow: hidden; }
+        #consolePanel { height: 120px; border-top: var(--border); background: #18181B; color: #E4E4E7; display: flex; flex-direction: column; font-family: 'JetBrains Mono', monospace; font-size: 12px; }
+        #consolePanel.collapsed { height: 30px; }
+        .console-head { padding: 4px 10px; background: #09090B; display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-family: 'Plus Jakarta Sans', sans-serif; font-size: 11.5px; }
+        #consoleLogs { flex: 1; overflow-y: auto; padding: 6px 10px; user-select: text; }
+        .log-item { padding: 2px 0; border-bottom: 1px dashed #27272A; white-space: pre-wrap; }
+        .log-warn { color: #FACC15; }
+        .log-error { color: #F87171; }
+
+        .offcanvas-left, .offcanvas-right { position: fixed; top: 48px; bottom: 0; background: var(--bg-panel); z-index: 70; display: flex; flex-direction: column; transition: transform 0.25s cubic-bezier(0.2,0.8,0.2,1); box-shadow: 0 12px 32px rgba(0,0,0,0.12); }
+        .offcanvas-left { left: 0; width: min(820px, 95vw); border-right: var(--border); transform: translateX(-102%); }
+        .offcanvas-left.open { transform: translateX(0); }
+        .offcanvas-right { right: 0; width: 370px; max-width: 95vw; border-left: var(--border); transform: translateX(102%); }
+        .offcanvas-right.open { transform: translateX(0); }
+
+        .board-wrap { flex: 1; position: relative; overflow: hidden; background-color: #FFFFFF; background-image: radial-gradient(#D4D4D8 1px, transparent 1px); background-size: 20px 20px; }
+        .board-wrap.blueprint { background-color: #0F172A; background-image: linear-gradient(rgba(56,189,248,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.12) 1px, transparent 1px); background-size: 24px 24px; }
+
+        .oc-tabs { display: flex; border-bottom: var(--border); background: #FAFAFA; }
+        .oc-tab { flex: 1; padding: 8px 4px; border: none; border-right: var(--border-soft); background: transparent; font-family: inherit; font-size: 12px; font-weight: 700; cursor: pointer; color: var(--muted); }
+        .oc-tab.active { background: var(--bg-panel); color: var(--ink); border-bottom: 2px solid var(--ink); }
+        .oc-panel { flex: 1; display: none; flex-direction: column; overflow: hidden; }
+        .oc-panel.active { display: flex; }
+        .oc-section { padding: 11px 12px; border-bottom: var(--border-soft); display: flex; flex-direction: column; gap: 6px; }
+        .oc-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: 0.4px; }
+        .inp { padding: 6px 9px; border: var(--border); border-radius: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12.5px; outline: none; background: #fff; width: 100%; }
+
+        .chat-list { flex: 1; padding: 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; background: #FAFAFA; user-select: text; }
+        .chat-msg { padding: 7px 10px; border: var(--border); border-radius: 8px; font-size: 12.5px; max-width: 88%; background: #fff; word-break: break-word; }
+        .chat-msg.me { align-self: flex-end; background: var(--c-ok-bg); }
+        .chat-input-bar { padding: 8px 10px; border-top: var(--border); display: flex; gap: 6px; background: #fff; }
+
+        /* GİRİŞ EKRANI */
+        #loginOverlay { position: fixed; inset: 0; background: var(--bg-app); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .login-card { background: #fff; border: var(--border); border-radius: 12px; padding: 28px; width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.1); }
+        .login-card h1 { font-size: 17px; }
+        .login-card p { font-size: 12.5px; color: var(--muted); }
+        #loginMsg { font-size: 12.5px; font-weight: 600; color: var(--c-err-ink); min-height: 16px; }
+
+        .layout-editor #editorPane { width: 100% !important; }
+        .layout-editor #resizer, .layout-editor #previewPane { display: none; }
+        .layout-preview #editorPane, .layout-preview #resizer { display: none; }
+        .layout-preview #previewPane { width: 100% !important; }
+
+        @media (max-width: 820px) {
+            main.workspace { flex-direction: column; }
+            #editorPane { width: 100% !important; height: 50%; }
+            #resizer { display: none; }
+            #previewPane { height: 50%; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- GİRİŞ: kursiyer e-postası + şifre. Şifreyi ve oda adını sunucu (giris.asp) doğrular. -->
+<div id="loginOverlay">
+    <form class="login-card" id="loginForm">
+        <h1>⚡ BİLGİ BECERİ</h1>
+        <p>Kursiyer girişi. E-posta adresinizi ve size verilen şifreyi yazın.</p>
+        <input type="email" id="loginEmail" class="inp" autocomplete="username" placeholder="E-posta adresiniz" required>
+        <input type="password" id="loginPass" class="inp" autocomplete="current-password" placeholder="Şifre" required>
+        <button type="submit" class="btn soft-green" id="loginBtn" style="justify-content:center; padding:9px;">🔑 Giriş Yap</button>
+        <div id="loginMsg"></div>
+    </form>
+</div>
+
+<header class="topbar">
+    <div class="group">
+        <div class="brand">⚡ BİLGİ BECERİ <span class="pill" id="userPill">KURSİYER</span></div>
+        <span class="pill" id="connPill" style="background:#F4F4F5; color:var(--ink);">⚪ Çevrimdışı</span>
+        <button class="btn soft-blue" id="btnToggleBoard" onclick="toggleBoardPanel()">🎨 Tahta</button>
+    </div>
+
+    <div class="ws-switcher">
+        <button class="ws-btn active" id="wsTabTeacher" onclick="switchWorkspace('teacher')">📄 Eğitmen Kodu <span class="pulse-dot" id="pulseTeacher"></span></button>
+        <button class="ws-btn" id="wsTabStudent" onclick="switchWorkspace('student')">📄 Kendi Kodum <span class="pulse-dot" id="pulseStudent"></span></button>
+    </div>
+
+    <div class="group">
+        <button class="btn" onclick="changeFont(-2)">A-</button>
+        <span id="fontLabel" style="font-size:12px; font-weight:700; font-family:'JetBrains Mono',monospace;">18px</span>
+        <button class="btn" onclick="changeFont(2)">A+</button>
+        <button class="btn" onclick="toggleTheme()" title="Tema">🌓</button>
+        <button class="btn" onclick="toggleLayout('split')" title="Böl">◫</button>
+        <button class="btn" onclick="toggleLayout('editor')" title="Tam Kod">⌨️</button>
+        <button class="btn" onclick="toggleLayout('preview')" title="Tam Çıktı">🌐</button>
+        <button class="btn soft-green" onclick="toggleRightDrawer()">💬 Sohbet <span class="badge-count" id="chatBadge">0</span></button>
+        <button class="btn soft-red" onclick="logout()" title="Çıkış">⏻</button>
+    </div>
+</header>
+
+<main class="workspace">
+    <section class="card-pane" id="editorPane">
+        <div class="pane-bar">
+            <div class="lang-tabs">
+                <span class="line-pill" id="lineIndicator">S:1</span>
+                <button class="ltab active" data-tab="full" onclick="switchSubTab(this, 'full')">FULL</button>
+                <button class="ltab" data-tab="html" onclick="switchSubTab(this, 'html')">HTML</button>
+                <button class="ltab" data-tab="css"  onclick="switchSubTab(this, 'css')">CSS</button>
+                <button class="ltab" data-tab="js"   onclick="switchSubTab(this, 'js')">JS</button>
+                <button class="ltab" data-tab="tree" onclick="switchSubTab(this, 'tree')">🌳 Ağaç</button>
+            </div>
+            <div class="group">
+                <button class="btn" style="padding:3px 7px; font-size:11.5px;" onclick="copyTeacherToMine()" title="Eğitmen kodunu kendi çalışma alanıma kopyala">📋 Kendime Al</button>
+                <label for="htmlFileInput" class="file-btn soft-blue" style="padding:3px 7px; font-size:11.5px;" title="Bilgisayardan tam HTML aç">📂 Aç</label>
+                <input type="file" id="htmlFileInput" accept=".html,.htm" hidden>
+                <button class="btn" style="padding:3px 7px; font-size:11.5px;" onclick="formatCode()" title="Kodu Hizala">✨</button>
+                <button class="btn soft-green" style="padding:3px 7px; font-size:11.5px;" onclick="downloadHtml()" title="İndir (Ctrl+S)">⬇️</button>
+                <button class="btn soft-red" style="padding:3px 7px; font-size:11.5px;" onclick="clearMyCode()" title="Kendi Kodumu Temizle">🗑️</button>
+            </div>
+        </div>
+
+        <div id="readonlyBanner">
+            <span>👀 Eğitmeninizin canlı kodunu izliyorsunuz (Salt Okunur).</span>
+            <button class="btn soft-green" style="padding:2px 8px; font-size:11px;" onclick="copyTeacherToMine()">Kendi Alanıma Aktar</button>
+        </div>
+
+        <div class="editor-stage">
+            <div id="monacoContainer"></div>
+            <div id="treeViewBox"></div>
+        </div>
+    </section>
+
+    <div id="resizer">⋮</div>
+
+    <section class="card-pane" id="previewPane">
+        <div class="pane-bar">
+            <div class="group">
+                <button class="toggle-chip on-css" id="chipCss" onclick="toggleLayer('css')">🎨 CSS</button>
+                <button class="toggle-chip on-js"  id="chipJs"  onclick="toggleLayer('js')">⚡ JS</button>
+                <button class="toggle-chip" id="chipXray" onclick="toggleXray()">🏷️ X-Ray</button>
+                <button class="toggle-chip" id="chipDiv"  onclick="toggleDivMode()">🔄 Semantik ↔ &lt;div&gt;</button>
+                <button class="toggle-chip" id="chipInspect" onclick="toggleInspect()">🔍 İncele</button>
+            </div>
+            <div class="group">
+                <button class="btn" style="padding:2px 7px; font-size:11px;" onclick="setDevice('desktop')">🖥️</button>
+                <button class="btn" style="padding:2px 7px; font-size:11px;" onclick="setDevice('tablet')">📲</button>
+                <button class="btn" style="padding:2px 7px; font-size:11px;" onclick="setDevice('mobile')">📱</button>
+            </div>
+        </div>
+
+        <div style="padding:3px 12px; font-size:11px; border-bottom:var(--border-soft); display:flex; justify-content:space-between; background:#fff;">
+            <span id="previewOwnerLabel" style="font-weight:700;">EĞİTMEN ÇIKTISI</span>
+            <span id="inspectInfo" style="font-family:'JetBrains Mono',monospace; color:var(--c-css-ink); font-weight:700;"></span>
+        </div>
+
+        <div class="preview-wrapper">
+            <iframe id="previewIframe"></iframe>
+            <div id="customAlertBox">
+                <div style="padding:7px 12px; background:#FAFAFA; border-bottom:var(--border); display:flex; justify-content:space-between; align-items:center;">
+                    <span style="font-size:12px; font-weight:700;">JS BİLDİRİMİ</span>
+                    <button class="btn soft-red" style="padding:2px 7px; font-size:11px;" onclick="$('customAlertBox').style.display='none'">✖</button>
+                </div>
+                <div id="customAlertMsg" style="padding:14px; font-family:'JetBrains Mono',monospace; font-size:13.5px;"></div>
+                <div style="padding:0 14px 12px; text-align:right;"><button class="btn soft-green" onclick="$('customAlertBox').style.display='none'">Tamam</button></div>
+            </div>
+        </div>
+
+        <div id="consolePanel">
+            <div class="console-head" onclick="toggleConsole()">
+                <span>&gt;_ CANLI KONSOL <span id="consoleCount">(0)</span></span>
+                <div><button class="btn" style="padding:1px 7px; font-size:10.5px;" onclick="event.stopPropagation(); clearConsole()">Temizle</button><span id="consoleArrow" style="margin-left:6px;">▼</span></div>
+            </div>
+            <div id="consoleLogs"></div>
+        </div>
+    </section>
+</main>
+
+<!-- SOL OFFCANVAS: ORTAK TAHTA -->
+<aside class="offcanvas-left" id="boardPanel">
+    <div class="pane-bar">
+        <strong>🎨 CANLI DERS TAHTASI (BLUEBOARD)</strong>
+        <div class="group">
+            <button class="btn soft-blue" onclick="toggleBlueprint()">🟦 Blueprint</button>
+            <button class="btn soft-green" onclick="downloadBoardPng()">📷 PNG İndir</button>
+            <button class="btn" onclick="toggleBoardPanel()">✖ Kapat</button>
+        </div>
+    </div>
+    <div class="board-wrap" id="boardWrap"><canvas id="fabricCanvas"></canvas></div>
+</aside>
+
+<!-- SAĞ OFFCANVAS: SOHBET & DOSYALAR (oda kutusu yok, oda sunucudan gelir) -->
+<aside class="offcanvas-right" id="rightDrawer">
+    <div class="pane-bar">
+        <strong>💬 SOHBET &amp; DOSYALAR</strong>
+        <button class="btn" style="padding:2px 8px;" onclick="toggleRightDrawer()">✖</button>
+    </div>
+
+    <div class="oc-tabs">
+        <button class="oc-tab active" onclick="switchOcTab(this, 'ocLive')">💬 Sohbet</button>
+        <button class="oc-tab" onclick="switchOcTab(this, 'ocFiles')">📎 Dosyalar</button>
+    </div>
+
+    <div class="oc-panel active" id="ocLive">
+        <div class="chat-list" id="chatList">
+            <div class="chat-msg"><b>Sistem:</b> Eğitmeninizle buradan yazışabilirsiniz.</div>
+        </div>
+        <div class="chat-input-bar">
+            <input type="text" id="chatInput" class="inp" style="flex:1;" placeholder="Mesaj yaz..." onkeypress="if(event.key==='Enter') sendChat()">
+            <button class="btn soft-blue" onclick="sendChat()">Gönder</button>
+        </div>
+    </div>
+
+    <div class="oc-panel" id="ocFiles">
+        <div class="oc-section">
+            <div class="oc-label">Eğitmene Dosya Gönder (HTML, Görsel, PDF, ZIP)</div>
+            <label for="peerFileInput" class="file-btn soft-blue" style="width:100%; justify-content:center;">📎 Dosya Seç ve Gönder</label>
+            <input type="file" id="peerFileInput" hidden>
+        </div>
+        <div class="chat-list" id="fileHistoryList"></div>
+    </div>
+</aside>
+
+<script>
+window.MonacoEnvironment = {
+    getWorkerUrl: function () {
+        const base = 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/';
+        return `data:text/javascript;charset=utf-8,${encodeURIComponent(`self.MonacoEnvironment={baseUrl:'${base}'};importScripts('${base}vs/base/worker/workerMain.js');`)}`;
+    }
+};
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.2/peerjs.min.js"></script>
+
+<script>
+const PEER_PREFIX = "okankaplan-webkurs-";
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lsGet = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+
+let editor, workspaces = { teacher: {}, student: {} };
+let activeWorkspace = 'teacher', activeSubTab = 'full', isUpdating = false;
+let currentFontSize = 18, currentTheme = 'vs', logCount = 0;
+let collabMode = false, layerCss = true, layerJs = true, xrayOn = false, divMode = false, inspectOn = false;
+let fCanvas = null, peer = null, activeConn = null, unreadChats = 0, retryTimer = null;
+let ROOM = '', connecting = false, lastAttempt = 0, firstConnect = true, boardAutoOpened = false;
+
+/* ================= GİRİŞ ================= */
+async function girisIstegi(url, body) {
+    const r = await fetch(url, { method: body ? 'POST' : 'GET', body, credentials: 'same-origin', cache: 'no-store' });
+    return r.json();
+}
+function girisBasarili(d) {
+    ROOM = d.oda;
+    $('loginOverlay').style.display = 'none';
+    $('userPill').textContent = '👤 ' + d.ad;
+    connectAsStudent();
+}
+$('loginForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('loginMsg').textContent = ''; $('loginBtn').disabled = true;
+    try {
+        const d = await girisIstegi('giris.asp', new URLSearchParams({ email: $('loginEmail').value, sifre: $('loginPass').value }));
+        if (d.ok) { $('loginPass').value = ''; girisBasarili(d); }
+        else $('loginMsg').textContent = d.mesaj || 'Giriş başarısız.';
+    } catch (_) { $('loginMsg').textContent = 'Sunucuya ulaşılamadı. Sayfayı bilgibeceri.com/webkurs/kursiyer.html adresinden açtığınızdan emin olun.'; }
+    $('loginBtn').disabled = false;
+});
+// Sayfa yenilenince oturum açıksa şifre sormadan devam et
+girisIstegi('giris.asp?kontrol=1').then(d => { if (d.ok) girisBasarili(d); }).catch(() => {});
+
+async function logout() {
+    try { await girisIstegi('giris.asp?cikis=1'); } catch (_) {}
+    location.reload();
+}
+
+/* ================= EDİTÖR ================= */
+require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' } });
+require(['vs/editor/editor.main'], function () {
+    const tCode = '<!DOCTYPE html>\n<html lang="tr">\n<head><meta charset="UTF-8"></head>\n<body><h3>Eğitmen bağlantısı bekleniyor...</h3></body>\n</html>';
+    const sCode = lsGet('wk_student_code') ?? '<!DOCTYPE html>\n<html lang="tr">\n<head><meta charset="UTF-8"></head>\n<body><h2>Kursiyer Çalışma Alanı</h2><p>Buraya kendi kodlarınızı yazabilirsiniz.</p></body>\n</html>';
+
+    ['teacher', 'student'].forEach((ws, idx) => {
+        const code = idx === 0 ? tCode : sCode;
+        workspaces[ws] = {
+            full: monaco.editor.createModel(code, 'html'),
+            html: monaco.editor.createModel('', 'html'),
+            css:  monaco.editor.createModel('', 'css'),
+            js:   monaco.editor.createModel('', 'javascript'),
+            meta: { htmlAttrs: 'lang="tr"', headExtras: '<meta charset="UTF-8">', bodyAttrs: '', externalScripts: '' }
+        };
+        parseToParts(ws, code);
+    });
+
+    editor = monaco.editor.create($('monacoContainer'), {
+        model: workspaces.teacher.full, theme: currentTheme, fontSize: currentFontSize,
+        fontFamily: "'JetBrains Mono', monospace", lineNumbers: 'on', minimap: { enabled: false },
+        automaticLayout: true, wordWrap: 'on', tabSize: 4, scrollBeyondLastLine: false, renderLineHighlight: 'all', padding: { top: 10 }, readOnly: true
+    });
+    editor.onDidChangeCursorPosition(e => { $('lineIndicator').textContent = `S:${e.position.lineNumber}`; });
+
+    ['teacher', 'student'].forEach(ws => {
+        workspaces[ws].full.onDidChangeContent(() => {
+            if (isUpdating || activeSubTab !== 'full') return;
+            const code = workspaces[ws].full.getValue();
+            parseToParts(ws, code); afterCodeChange(ws, code);
+        });
+        ['html', 'css', 'js'].forEach(part => {
+            workspaces[ws][part].onDidChangeContent(() => { if (!isUpdating && activeSubTab !== 'full') composeFromParts(ws); });
+        });
+    });
+
+    editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, downloadHtml);
+    updateReadOnlyUI();
+    renderPreview();
+});
+
+function attrsToString(el) {
+    if (!el || !el.attributes || el.attributes.length === 0) return '';
+    return Array.from(el.attributes).map(a => a.value === '' ? a.name : `${a.name}="${a.value.replace(/"/g, '&quot;')}"`).join(' ');
+}
+
+function parseToParts(ws, htmlStr) {
+    isUpdating = true;
+    const raw = htmlStr || '';
+    if (!raw.trim()) {
+        workspaces[ws].meta = { htmlAttrs: 'lang="tr"', headExtras: '<meta charset="UTF-8">', bodyAttrs: '', externalScripts: '' };
+        ['html', 'css', 'js'].forEach(k => { if (workspaces[ws][k].getValue() !== '') workspaces[ws][k].setValue(''); });
+        isUpdating = false; return;
+    }
+    const doc = new DOMParser().parseFromString(raw, 'text/html');
+    const htmlAttrs = attrsToString(doc.documentElement) || 'lang="tr"';
+    const bodyAttrs = attrsToString(doc.body);
+    const headClone = doc.head.cloneNode(true);
+    headClone.querySelectorAll('style, script:not([src])').forEach(el => el.remove());
+    const headExtras = headClone.innerHTML.trim();
+    const cssText = Array.from(doc.querySelectorAll('style')).map(s => s.textContent.replace(/^\n+|\n+$/g, '')).filter(Boolean).join('\n\n');
+    const jsText = Array.from(doc.querySelectorAll('script:not([src])')).map(s => s.textContent.replace(/^\n+|\n+$/g, '')).filter(Boolean).join('\n\n');
+    const externalScripts = Array.from(doc.body.querySelectorAll('script[src]')).map(s => s.outerHTML).join('\n');
+    const bodyClone = doc.body.cloneNode(true);
+    bodyClone.querySelectorAll('style, script').forEach(s => s.remove());
+    const bodyText = bodyClone.innerHTML.trim();
+
+    workspaces[ws].meta = { htmlAttrs, headExtras, bodyAttrs, externalScripts };
+    if (workspaces[ws].html.getValue() !== bodyText) workspaces[ws].html.setValue(bodyText);
+    if (workspaces[ws].css.getValue() !== cssText) workspaces[ws].css.setValue(cssText);
+    if (workspaces[ws].js.getValue() !== jsText) workspaces[ws].js.setValue(jsText);
+    isUpdating = false;
+}
+
+function composeFromParts(ws) {
+    isUpdating = true;
+    const m = workspaces[ws].meta || { htmlAttrs: 'lang="tr"', headExtras: '<meta charset="UTF-8">', bodyAttrs: '', externalScripts: '' };
+    const htmlCode = workspaces[ws].html.getValue(), cssCode = workspaces[ws].css.getValue(), jsCode = workspaces[ws].js.getValue();
+    const styleBlock = cssCode.trim() ? `\n    <style>\n${cssCode}\n    </style>` : '';
+    const extScriptsBlock = m.externalScripts ? `\n    ${m.externalScripts}` : '';
+    const jsBlock = jsCode.trim() ? `\n    <script>\n${jsCode}\n    <\/script>` : '';
+    const full = `<!DOCTYPE html>\n<html${m.htmlAttrs ? ' ' + m.htmlAttrs : ''}>\n<head>\n${m.headExtras ? m.headExtras : '    <meta charset="UTF-8">'}${styleBlock}\n</head>\n<body${m.bodyAttrs ? ' ' + m.bodyAttrs : ''}>\n${htmlCode}${extScriptsBlock}${jsBlock}\n</body>\n</html>`;
+    workspaces[ws].full.setValue(full); isUpdating = false; afterCodeChange(ws, full);
+}
+
+function afterCodeChange(ws, code) {
+    if (ws === 'student') lsSet('wk_student_code', code);
+    if (ws === activeWorkspace) {
+        renderPreview();
+        if (activeSubTab === 'tree') renderTreeView();
+    }
+    if (ws === 'student' || collabMode) triggerSync(ws, code);
+}
+
+function applyFullCode(ws, code, keepCursor = false) {
+    if (workspaces[ws].full.getValue() === code) return;
+    const vs = (keepCursor && activeWorkspace === ws && editor) ? editor.saveViewState() : null;
+    isUpdating = true; workspaces[ws].full.setValue(code); isUpdating = false;
+    parseToParts(ws, code);
+    if (vs && editor) editor.restoreViewState(vs);
+    if (ws === 'student') lsSet('wk_student_code', code);
+    if (ws === activeWorkspace) {
+        renderPreview();
+        if (activeSubTab === 'tree') renderTreeView();
+    }
+}
+
+function switchWorkspace(ws) {
+    activeWorkspace = ws;
+    $('wsTabTeacher').classList.toggle('active', ws === 'teacher');
+    $('wsTabStudent').classList.toggle('active', ws === 'student');
+    $(ws === 'teacher' ? 'pulseTeacher' : 'pulseStudent').style.display = 'none';
+    $('previewOwnerLabel').textContent = ws === 'teacher' ? 'EĞİTMEN ÇIKTISI' : 'KENDİ ÇIKTIM';
+    if (editor) {
+        if (activeSubTab !== 'tree') editor.setModel(workspaces[ws][activeSubTab]);
+        updateReadOnlyUI(); renderPreview();
+        if (activeSubTab === 'tree') renderTreeView();
+    }
+}
+
+function updateReadOnlyUI() {
+    const canWrite = (activeWorkspace === 'student') || collabMode;
+    if (editor) editor.updateOptions({ readOnly: !canWrite });
+    $('readonlyBanner').style.display = canWrite ? 'none' : 'flex';
+}
+
+function copyTeacherToMine() {
+    const mine = workspaces.student.full.getValue();
+    if (mine.trim() && !confirm('Kendi alanınızdaki kod, eğitmen kodu ile değiştirilecek. Devam edilsin mi?')) return;
+    if (mine.trim()) lsSet('wk_student_yedek', mine);
+    const code = workspaces.teacher.full.getValue();
+    applyFullCode('student', code);
+    switchWorkspace('student');
+    triggerSync('student', code);
+}
+
+function clearMyCode() {
+    if (activeWorkspace !== 'student' && !collabMode) {
+        alert('Eğitmen kodunu silemezsiniz; kendi çalışma alanınıza geçin.');
+        switchWorkspace('student');
+        return;
+    }
+    if (!confirm('Kodlar temizlensin mi?')) return;
+    lsSet('wk_student_yedek', workspaces[activeWorkspace].full.getValue());
+    applyFullCode(activeWorkspace, '');
+    clearConsole();
+    triggerSync(activeWorkspace, '');
+}
+
+$('htmlFileInput').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = ev => {
+        lsSet('wk_student_yedek', workspaces.student.full.getValue());
+        applyFullCode('student', ev.target.result);
+        switchWorkspace('student');
+        triggerSync('student', ev.target.result);
+    };
+    r.readAsText(f); e.target.value = '';
+};
+
+function switchSubTab(btn, tab) {
+    document.querySelectorAll('.ltab').forEach(b => b.classList.remove('active')); btn.classList.add('active'); activeSubTab = tab;
+    $('monacoContainer').style.display = tab === 'tree' ? 'none' : 'block';
+    $('treeViewBox').style.display = tab === 'tree' ? 'block' : 'none';
+    if (tab === 'tree') renderTreeView();
+    else { editor.setModel(workspaces[activeWorkspace][tab]); editor.layout(); editor.focus(); }
+}
+
+const SEMANTIC_TAGS = ['header', 'nav', 'main', 'section', 'article', 'aside', 'footer'];
+const displayTagName = tag => (divMode && SEMANTIC_TAGS.includes(tag.toLowerCase())) ? `div class="${tag.toLowerCase()}"` : tag.toLowerCase();
+
+function renderTreeView() {
+    const c = $('treeViewBox');
+    c.innerHTML = `<div style="font-size:12px;color:var(--muted);margin-bottom:8px;border-bottom:var(--border-soft);padding-bottom:6px;">🌳 Satırların üstüne gelerek sağdaki kutuyu parlatın.</div><div style="font-family:'JetBrains Mono',monospace;font-weight:700;font-size:12px;color:var(--muted);">&lt;!DOCTYPE html&gt;</div>`;
+    const doc = new DOMParser().parseFromString(workspaces[activeWorkspace].full.getValue() || '<html><head></head><body></body></html>', 'text/html');
+    const selfClosing = ['meta', 'link', 'br', 'hr', 'img', 'input'];
+    function createTree(node, path) {
+        const wrap = document.createElement('div'); if (node.nodeType !== 1) return wrap;
+        const tag = node.tagName.toLowerCase(), isSelf = selfClosing.includes(tag);
+        const row = document.createElement('div'); row.className = 'tree-row';
+        row.innerHTML = `<span style="width:12px;color:var(--muted);font-size:10px;">${isSelf ? '•' : '▾'}</span><span style="color:${divMode && SEMANTIC_TAGS.includes(tag) ? 'var(--c-head-ink)' : 'var(--c-css-ink)'};font-weight:700;">&lt;${esc(displayTagName(tag))}&gt;</span>`;
+        if (path.startsWith('0.1')) {
+            row.addEventListener('mouseenter', () => $('previewIframe').contentWindow.postMessage({ type: 'highlight-path', path }, '*'));
+            row.addEventListener('mouseleave', () => $('previewIframe').contentWindow.postMessage({ type: 'highlight-path', path: null }, '*'));
+        }
+        wrap.appendChild(row);
+        if (!isSelf) {
+            const kids = document.createElement('div'); kids.className = 'tree-children'; let idx = 0;
+            node.childNodes.forEach(ch => { if (ch.nodeType === 1) { kids.appendChild(createTree(ch, path + '.' + idx)); idx++; } else if (ch.nodeType === 3 && ch.textContent.trim()) { const t = document.createElement('div'); t.style.cssText = 'font-family:"JetBrains Mono",monospace;font-size:12px;color:#71717A;padding:2px 8px;'; t.textContent = `"${ch.textContent.trim().slice(0, 40)}"`; kids.appendChild(t); } });
+            wrap.appendChild(kids);
+            row.addEventListener('click', () => { const cl = kids.classList.toggle('collapsed'); row.firstElementChild.textContent = cl ? '▸' : '▾'; });
+        }
+        return wrap;
+    }
+    c.appendChild(createTree(doc.documentElement, '0'));
+}
+
+/* ================= ÖNİZLEME ================= */
+let previewTimer;
+function renderPreview() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => {
+        const ws = activeWorkspace;
+        const m = workspaces[ws].meta || { htmlAttrs: 'lang="tr"', headExtras: '', bodyAttrs: '', externalScripts: '' };
+        const cssCode = workspaces[ws].css.getValue(), jsCode = workspaces[ws].js.getValue(), htmlCode = workspaces[ws].html.getValue();
+        const cssHtml = (layerCss && cssCode.trim()) ? `<style>${cssCode}<\/style>` : '';
+        const extHtml = layerJs ? (m.externalScripts || '') : '';
+        const jsHtml = (layerJs && jsCode.trim()) ? `<script>${jsCode}<\/script>` : '';
+
+        const bridge = `<script>(function(){
+            const post=(t,p)=>window.parent.postMessage({source:'wk-student',type:t,payload:p},'*');
+            const fmt=a=>{try{if(a instanceof Error)return a.stack||a.message;return typeof a==='object'?JSON.stringify(a):String(a);}catch(_){return String(a);}};
+            ['log','info','warn','error'].forEach(fn=>{const o=console[fn];console[fn]=function(){post('console',{level:fn==='info'?'log':fn,msg:Array.from(arguments).map(fmt).join(' ')});o.apply(console,arguments);};});
+            window.onerror=(m,s,l)=>post('console',{level:'error',msg:m+' (Satır: '+l+')'});
+            window.addEventListener('unhandledrejection',e=>post('console',{level:'error',msg:'Promise hatası: '+fmt(e.reason)}));
+            window.alert=m=>post('alert',String(m));
+            document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a)return;e.preventDefault();const h=a.getAttribute('href');if(h&&h.charAt(0)==='#'){const t=h.length>1?document.getElementById(h.slice(1)):null;if(t)t.scrollIntoView({behavior:'smooth'});}else{post('console',{level:'warn',msg:'Bağlantı önizlemede kapalı: '+h});}});
+            document.addEventListener('submit',e=>{e.preventDefault();post('console',{level:'warn',msg:'Form gönderimi önizlemede engellendi.'});});
+            let inspectActive=${inspectOn},lastI=null,lastT=null;
+            function findP(p){if(!p||!p.startsWith('0.1'))return null;let cur=document.body;for(let i of p.split('.').slice(2).map(Number)){if(!cur||!cur.children[i])return null;cur=cur.children[i];}return cur;}
+            window.addEventListener('message',e=>{if(!e.data)return;if(e.data.type==='toggle-inspect'){inspectActive=e.data.value;if(!inspectActive&&lastI){lastI.style.outline='';lastI=null;}}else if(e.data.type==='highlight-path'){if(lastT){lastT.style.outline='';lastT.style.backgroundColor='';lastT=null;}const t=findP(e.data.path);if(t){lastT=t;t.style.outline='2.5px solid #2563EB';t.style.backgroundColor='rgba(37,99,235,0.12)';}}});
+            document.addEventListener('mouseover',e=>{if(!inspectActive)return;if(lastI)lastI.style.outline='';lastI=e.target;lastI.style.outline='2px dashed #9333EA';const r=lastI.getBoundingClientRect();post('inspect','<'+lastI.tagName.toLowerCase()+'> '+Math.round(r.width)+'x'+Math.round(r.height)+'px');},true);
+            window.addEventListener('DOMContentLoaded',()=>{if(!${xrayOn})return;document.querySelectorAll('header,nav,main,section,article,aside,footer').forEach(el=>{el.style.outline='1.5px dashed #EA580C';if(getComputedStyle(el).position==='static')el.style.position='relative';const l=document.createElement('span');const t=el.tagName.toLowerCase();l.textContent=${divMode}?'<div class="'+t+'">':'<'+t+'>';l.style.cssText='position:absolute;top:-9px;left:6px;font:700 10px monospace;padding:1px 5px;border:1px solid #18181B;border-radius:4px;z-index:9999;background:'+(${divMode}?'#F3E8FF;color:#6B21A8;':'#FFEDD5;color:#C2410C;');el.appendChild(l);});});
+        })();<\/script>`;
+        $('previewIframe').srcdoc = `<!DOCTYPE html><html ${m.htmlAttrs}><head>${m.headExtras}${cssHtml}${bridge}</head><body ${m.bodyAttrs}>${htmlCode}${extHtml}${jsHtml}</body></html>`;
+    }, 150);
+}
+window.addEventListener('message', e => {
+    if (e.source !== $('previewIframe').contentWindow) return;
+    if (!e.data || e.data.source !== 'wk-student') return;
+    if (e.data.type === 'console') { const d = document.createElement('div'); d.className = `log-item log-${e.data.payload.level}`; d.textContent = `[${e.data.payload.level.toUpperCase()}] ${e.data.payload.msg}`; $('consoleLogs').appendChild(d); $('consoleLogs').scrollTop = $('consoleLogs').scrollHeight; logCount++; $('consoleCount').textContent = `(${logCount})`; }
+    else if (e.data.type === 'alert') { $('customAlertMsg').textContent = e.data.payload; $('customAlertBox').style.display = 'flex'; }
+    else if (e.data.type === 'inspect') { $('inspectInfo').textContent = e.data.payload; }
+});
+
+function toggleLayer(w) { if (w === 'css') { layerCss = !layerCss; $('chipCss').classList.toggle('on-css', layerCss); } else { layerJs = !layerJs; $('chipJs').classList.toggle('on-js', layerJs); } renderPreview(); }
+function toggleXray() { xrayOn = !xrayOn; $('chipXray').classList.toggle('on-xray', xrayOn); renderPreview(); }
+function toggleDivMode() { divMode = !divMode; $('chipDiv').classList.toggle('on-div', divMode); renderPreview(); if (activeSubTab === 'tree') renderTreeView(); }
+function toggleInspect() { inspectOn = !inspectOn; $('chipInspect').classList.toggle('active', inspectOn); if (!inspectOn) $('inspectInfo').textContent = ''; $('previewIframe').contentWindow.postMessage({ type: 'toggle-inspect', value: inspectOn }, '*'); }
+function setDevice(d) { $('previewIframe').className = d === 'desktop' ? '' : 'device-' + d; }
+function clearConsole() { $('consoleLogs').innerHTML = ''; logCount = 0; $('consoleCount').textContent = '(0)'; }
+function toggleConsole() { const p = $('consolePanel'); p.classList.toggle('collapsed'); $('consoleArrow').textContent = p.classList.contains('collapsed') ? '▲' : '▼'; }
+
+/* ================= TAHTA (izleme) ================= */
+function toggleBoardPanel() {
+    const el = $('boardPanel'); el.classList.toggle('open');
+    $('btnToggleBoard').classList.toggle('active', el.classList.contains('open'));
+    if (el.classList.contains('open') && !fCanvas) initFabric();
+}
+function initFabric() {
+    const wrap = $('boardWrap');
+    fCanvas = new fabric.Canvas('fabricCanvas', { width: wrap.clientWidth, height: wrap.clientHeight, selection: false });
+}
+function toggleBlueprint() { $('boardWrap').classList.toggle('blueprint'); }
+function downloadBoardPng() { if (!fCanvas) return; const a = document.createElement('a'); a.href = fCanvas.toDataURL({ format: 'png' }); a.download = 'ders-tahtasi.png'; a.click(); }
+
+/* ================= PEERJS (oda sunucudan gelir) ================= */
+function setConn(txt, bg) { $('connPill').textContent = txt; $('connPill').style.background = bg; }
+
+function connectAsStudent() {
+    if (!ROOM) return;
+    clearInterval(retryTimer);
+    const attemptConnect = () => {
+        if (activeConn && activeConn.open) { clearInterval(retryTimer); return; }
+        if (connecting && Date.now() - lastAttempt < 12000) return;   // el sıkışma sürerken yeni deneme yapma
+        connecting = true; lastAttempt = Date.now();
+        if (peer) peer.destroy();
+        setConn('🟡 Eğitmen Bekleniyor...', 'var(--c-js-bg)');
+        peer = new Peer();
+        peer.on('open', () => { const conn = peer.connect(PEER_PREFIX + ROOM, { reliable: true }); activeConn = conn; setupConn(conn); });
+        peer.on('error', () => { connecting = false; setConn('🟡 Eğitmen Odayı Açmadı (Bekleniyor...)', 'var(--c-js-bg)'); });
+    };
+    attemptConnect(); retryTimer = setInterval(attemptConnect, 4000);
+}
+
+function setupConn(conn) {
+    conn.on('open', () => {
+        connecting = false; clearInterval(retryTimer); setConn('🟢 Eğitmene Bağlı', 'var(--c-ok-bg)');
+        conn.send({ type: 'ws-sync', ws: 'student', code: workspaces.student.full.getValue() });
+        if (firstConnect) { switchWorkspace('teacher'); firstConnect = false; }   // yeniden bağlanmada alan değiştirme
+        if ($('rightDrawer').classList.contains('open')) toggleRightDrawer();
+    });
+    conn.on('data', d => {
+        if (!d || typeof d !== 'object') return;
+        if (d.type === 'ws-sync') {
+            if (typeof d.code !== 'string' || d.code.length > 500000) return;
+            if (d.ws !== 'teacher' && !(d.ws === 'student' && collabMode)) return;
+            applyFullCode(d.ws, d.code, true);
+            if (activeWorkspace !== d.ws) $(d.ws === 'teacher' ? 'pulseTeacher' : 'pulseStudent').style.display = 'inline-block';
+        } else if (d.type === 'focus-teacher') {
+            switchWorkspace('teacher');
+        } else if (d.type === 'collab') {
+            collabMode = !!d.enabled;
+            if (collabMode) switchWorkspace('teacher');
+            updateReadOnlyUI();
+            appendChat('Sistem', collabMode ? '🤝 Eğitmen ortak yazımı açtı! Eğitmen Kodu alanında birlikte yazabilirsiniz.' : '🔒 Ortak yazım kapatıldı.', false);
+        } else if (d.type === 'chat') {
+            appendChat(String(d.sender || 'Eğitmen'), String(d.msg || ''), false);
+        } else if (d.type === 'file') {
+            addFileToHistory(String(d.name || 'dosya'), Number(d.size) || 0, String(d.data || ''), false);
+        } else if (d.type === 'board-sync') {
+            if (!boardAutoOpened && !$('boardPanel').classList.contains('open')) { toggleBoardPanel(); boardAutoOpened = true; }
+            if (fCanvas) fCanvas.loadFromJSON(d.json, () => { fCanvas.forEachObject(o => o.selectable = false); fCanvas.renderAll(); });
+        }
+    });
+    conn.on('close', () => {
+        if (conn !== activeConn) return;
+        setConn('🟡 Bağlantı Koptu', 'var(--c-js-bg)'); activeConn = null; connecting = false; connectAsStudent();
+    });
+}
+
+let syncTimer;
+function triggerSync(ws, code) { if (activeConn?.open) { clearTimeout(syncTimer); syncTimer = setTimeout(() => activeConn.send({ type: 'ws-sync', ws, code }), 220); } }
+
+/* ================= SOHBET & DOSYA ================= */
+function toggleRightDrawer() { const el = $('rightDrawer'); el.classList.toggle('open'); if (el.classList.contains('open')) { unreadChats = 0; $('chatBadge').classList.remove('show'); } }
+function switchOcTab(btn, id) { document.querySelectorAll('.oc-tab').forEach(b => b.classList.remove('active')); document.querySelectorAll('.oc-panel').forEach(p => p.classList.remove('active')); btn.classList.add('active'); $(id).classList.add('active'); }
+
+function sendChat() { const inp = $('chatInput'), msg = inp.value.trim(); if (!msg) return; appendChat('Kursiyer', msg, true); if (activeConn?.open) activeConn.send({ type: 'chat', sender: 'Kursiyer', msg }); inp.value = ''; }
+function bumpUnread() { if (!$('rightDrawer').classList.contains('open')) { unreadChats++; $('chatBadge').textContent = unreadChats; $('chatBadge').classList.add('show'); } }
+function appendChat(sender, msg, isMe) {
+    const d = document.createElement('div'); d.className = 'chat-msg' + (isMe ? ' me' : '');
+    d.innerHTML = `<b>${esc(sender)}:</b> ${esc(msg)}`;
+    $('chatList').appendChild(d); $('chatList').scrollTop = $('chatList').scrollHeight;
+    if (!isMe) bumpUnread();
+}
+
+$('peerFileInput').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    if (!activeConn?.open) { alert('Önce derse bağlanın.'); e.target.value = ''; return; }
+    if (f.size > 10 * 1024 * 1024) { alert('Lütfen 10 MB altı dosya seçin.'); e.target.value = ''; return; }
+    const r = new FileReader(); r.onload = ev => { activeConn.send({ type: 'file', name: f.name, size: f.size, data: ev.target.result }); addFileToHistory(f.name, f.size, ev.target.result, true); }; r.readAsDataURL(f); e.target.value = '';
+};
+function addFileToHistory(name, size, dataUrl, isMe) {
+    if (!/^data:/.test(dataUrl)) return;
+    const item = document.createElement('div'); item.className = 'chat-msg' + (isMe ? ' me' : '');
+    const b = document.createElement('b'); b.textContent = (isMe ? 'Gönderildi' : 'Eğitmenden Dosya') + ': ';
+    item.append(b, document.createTextNode(`${name} (${Math.round(size / 1024)} KB)`), document.createElement('br'));
+    const a = document.createElement('a'); a.href = dataUrl; a.download = name; a.textContent = '⬇️ İndir';
+    a.style.cssText = 'color:var(--c-css-ink);font-weight:700;';
+    item.appendChild(a);
+    $('fileHistoryList').prepend(item);
+    if (!isMe) bumpUnread();
+}
+
+/* ================= GENEL ================= */
+function toggleLayout(m) { document.body.classList.remove('layout-editor', 'layout-preview'); if (m !== 'split') document.body.classList.add('layout-' + m); if (editor) setTimeout(() => editor.layout(), 50); }
+function changeFont(d) { currentFontSize = Math.min(34, Math.max(12, currentFontSize + d)); $('fontLabel').textContent = currentFontSize + 'px'; if (editor) editor.updateOptions({ fontSize: currentFontSize }); }
+function toggleTheme() { currentTheme = currentTheme === 'vs' ? 'vs-dark' : 'vs'; monaco.editor.setTheme(currentTheme); }
+function formatCode() { if (editor) editor.getAction('editor.action.formatDocument').run(); }
+function downloadHtml() { const b = new Blob([workspaces[activeWorkspace].full.getValue()], { type: 'text/html' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'calismam.html'; a.click(); }
+
+const resizer = $('resizer'), editorPane = $('editorPane'); let isRes = false;
+resizer.addEventListener('mousedown', () => { isRes = true; $('previewIframe').style.pointerEvents = 'none'; });
+window.addEventListener('mousemove', e => { if (isRes) { const p = (e.clientX / window.innerWidth) * 100; if (p > 15 && p < 85) { editorPane.style.width = p + '%'; if (editor) editor.layout(); } } });
+window.addEventListener('mouseup', () => { if (isRes) { isRes = false; $('previewIframe').style.pointerEvents = 'auto'; } });
+</script>
+</body>
+</html>
