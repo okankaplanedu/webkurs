@@ -20,7 +20,8 @@
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg-app); color: var(--ink); height: 100vh; display: flex; flex-direction: column; overflow: hidden; user-select: none; }
 
-        header.topbar { min-height: 48px; background: var(--bg-panel); border-bottom: var(--border); padding: 4px 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px; z-index: 40; flex-wrap: wrap; }
+        /* Üst bar lazerin üstünde kalmalı (z-index: 95) ki lazer kapatılabilsin */
+        header.topbar { min-height: 48px; background: var(--bg-panel); border-bottom: var(--border); padding: 4px 12px; display: flex; align-items: center; justify-content: space-between; gap: 6px; z-index: 95; flex-wrap: wrap; position: relative; }
         .group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
         .brand { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
         .pill { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border: var(--border); border-radius: 99px; background: var(--c-css-bg); color: var(--c-css-ink); }
@@ -121,7 +122,8 @@
         .chat-msg.me { align-self: flex-end; background: var(--c-ok-bg); }
         .chat-input-bar { padding: 8px 10px; border-top: var(--border); display: flex; gap: 6px; background: #fff; }
 
-        #laserCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 88; pointer-events: none; }
+        /* Lazer sadece çalışma alanını kaplar, üst bara dokunmaz */
+        #laserCanvas { position: fixed; top: 48px; left: 0; width: 100vw; height: calc(100vh - 48px); z-index: 88; pointer-events: none; }
         #laserCanvas.active { pointer-events: auto; cursor: crosshair; }
 
         .modal-backdrop { position: fixed; inset: 0; background: rgba(24,24,27,0.45); backdrop-filter: blur(2px); z-index: 999; display: none; align-items: center; justify-content: center; }
@@ -150,7 +152,7 @@
         <span class="pill" id="connPill" style="background:#F4F4F5; color:var(--ink);">⚪ Çevrimdışı</span>
         <button class="btn soft-blue" id="btnToggleLeft" onclick="toggleLeftPanel()">📚 <span class="teacher-only">Dersler &amp; </span>🎨 Tahta</button>
         <button class="btn teacher-only" id="btnCollab" onclick="toggleCollabMode()">🤝 Ortak Yazım</button>
-        <button class="btn teacher-only" id="btnLaser" onclick="toggleLaser()" title="Lazer (Alt+L)">🔴 Lazer</button>
+        <button class="btn teacher-only" id="btnLaser" onclick="toggleLaser()" title="Lazer (Alt+L veya ESC ile kapat)">🔴 Lazer</button>
     </div>
 
     <div class="ws-switcher">
@@ -503,9 +505,7 @@ require(['vs/editor/editor.main'], async function () {
     }
 });
 
-// ====================================================
-// HASSAS VE KAYIPSIZ HTML / CSS / JS PARSER & COMPOSER
-// ====================================================
+// HASSAS VE KAYIPSIZ HTML/CSS/JS PARSER
 function attrsToString(el) {
     if (!el || !el.attributes || el.attributes.length === 0) return '';
     return Array.from(el.attributes).map(a => a.value === '' ? a.name : `${a.name}="${a.value.replace(/"/g, '&quot;')}"`).join(' ');
@@ -517,45 +517,26 @@ function parseToParts(ws, htmlStr) {
     if (!raw.trim()) {
         workspaces[ws].meta = { htmlAttrs: 'lang="tr"', headExtras: '<meta charset="UTF-8">', bodyAttrs: '', externalScripts: '' };
         ['html', 'css', 'js'].forEach(k => { if (workspaces[ws][k].getValue() !== '') workspaces[ws][k].setValue(''); });
-        isUpdating = false;
-        return;
+        isUpdating = false; return;
     }
 
     const doc = new DOMParser().parseFromString(raw, 'text/html');
-
-    // 1. <html> ve <body> attribute'larını kaybetme (class, data-*, lang vb.)
     const htmlAttrs = attrsToString(doc.documentElement) || 'lang="tr"';
     const bodyAttrs = attrsToString(doc.body);
 
-    // 2. <head> içindeki <style> ve inline <script> dışındaki TÜM etiketleri (meta, title, link, CDN script[src]) koru
     const headClone = doc.head.cloneNode(true);
     headClone.querySelectorAll('style, script:not([src])').forEach(el => el.remove());
     const headExtras = headClone.innerHTML.trim();
 
-    // 3. CSS: Hem <head> hem <body> içindeki tüm <style> içeriklerini textContent ile al (CSS '>' seçicisi bozulmaz!)
-    const cssText = Array.from(doc.querySelectorAll('style'))
-        .map(s => s.textContent.replace(/^\n+|\n+$/g, ''))
-        .filter(Boolean)
-        .join('\n\n');
+    const cssText = Array.from(doc.querySelectorAll('style')).map(s => s.textContent.replace(/^\n+|\n+$/g, '')).filter(Boolean).join('\n\n');
+    const jsText = Array.from(doc.querySelectorAll('script:not([src])')).map(s => s.textContent.replace(/^\n+|\n+$/g, '')).filter(Boolean).join('\n\n');
+    const externalScripts = Array.from(doc.body.querySelectorAll('script[src]')).map(s => s.outerHTML).join('\n');
 
-    // 4. JS: Tüm inline <script:not([src])> bloklarını textContent ile al (JS <, >, && operatörleri bozulmaz!)
-    const jsText = Array.from(doc.querySelectorAll('script:not([src])'))
-        .map(s => s.textContent.replace(/^\n+|\n+$/g, ''))
-        .filter(Boolean)
-        .join('\n\n');
-
-    // 5. Body içindeki harici <script src="..."> etiketlerini sakla
-    const externalScripts = Array.from(doc.body.querySelectorAll('script[src]'))
-        .map(s => s.outerHTML)
-        .join('\n');
-
-    // 6. Body HTML içeriği (<style> ve <script> blokları temizlenmiş saf içerik)
     const bodyClone = doc.body.cloneNode(true);
     bodyClone.querySelectorAll('style, script').forEach(s => s.remove());
     const bodyText = bodyClone.innerHTML.trim();
 
     workspaces[ws].meta = { htmlAttrs, headExtras, bodyAttrs, externalScripts };
-
     if (workspaces[ws].html.getValue() !== bodyText) workspaces[ws].html.setValue(bodyText);
     if (workspaces[ws].css.getValue() !== cssText) workspaces[ws].css.setValue(cssText);
     if (workspaces[ws].js.getValue() !== jsText) workspaces[ws].js.setValue(jsText);
@@ -565,27 +546,13 @@ function parseToParts(ws, htmlStr) {
 function composeFromParts(ws) {
     isUpdating = true;
     const m = workspaces[ws].meta || { htmlAttrs: 'lang="tr"', headExtras: '<meta charset="UTF-8">', bodyAttrs: '', externalScripts: '' };
-    const htmlCode = workspaces[ws].html.getValue();
-    const cssCode = workspaces[ws].css.getValue();
-    const jsCode = workspaces[ws].js.getValue();
-
+    const htmlCode = workspaces[ws].html.getValue(), cssCode = workspaces[ws].css.getValue(), jsCode = workspaces[ws].js.getValue();
     const styleBlock = cssCode.trim() ? `\n    <style>\n${cssCode}\n    </style>` : '';
     const extScriptsBlock = m.externalScripts ? `\n    ${m.externalScripts}` : '';
     const jsBlock = jsCode.trim() ? `\n    <script>\n${jsCode}\n    <\/script>` : '';
 
-    const full = `<!DOCTYPE html>
-<html${m.htmlAttrs ? ' ' + m.htmlAttrs : ''}>
-<head>
-${m.headExtras ? m.headExtras : '    <meta charset="UTF-8">'}${styleBlock}
-</head>
-<body${m.bodyAttrs ? ' ' + m.bodyAttrs : ''}>
-${htmlCode}${extScriptsBlock}${jsBlock}
-</body>
-</html>`;
-
-    workspaces[ws].full.setValue(full);
-    isUpdating = false;
-    afterCodeChange(ws, full);
+    const full = `<!DOCTYPE html>\n<html${m.htmlAttrs ? ' ' + m.htmlAttrs : ''}>\n<head>\n${m.headExtras ? m.headExtras : '    <meta charset="UTF-8">'}${styleBlock}\n</head>\n<body${m.bodyAttrs ? ' ' + m.bodyAttrs : ''}>\n${htmlCode}${extScriptsBlock}${jsBlock}\n</body>\n</html>`;
+    workspaces[ws].full.setValue(full); isUpdating = false; afterCodeChange(ws, full);
 }
 
 function afterCodeChange(ws, code) {
@@ -611,7 +578,6 @@ function applyFullCode(ws, code, keepCursor = false) {
     }
 }
 
-// KODLARI TEMİZLE & FILE INPUT FULL HTML YÜKLE
 function clearActiveCode() {
     const canWrite = collabMode || (isTeacher && activeWorkspace === 'teacher') || (!isTeacher && activeWorkspace === 'student');
     if (!canWrite) { alert('Salt okunur sekmeyi temizleyemezsiniz. Önce kendi alanınıza geçin.'); return; }
@@ -624,19 +590,13 @@ function clearActiveCode() {
 $('htmlFileInput').onchange = e => {
     const f = e.target.files[0]; if (!f) return;
     const canWrite = collabMode || (isTeacher && activeWorkspace === 'teacher') || (!isTeacher && activeWorkspace === 'student');
-    if (!canWrite) {
-        alert('Bu alan salt okunur. Dosya kendi çalışma alanınıza yüklenecek.');
-        switchWorkspace(isTeacher ? 'teacher' : 'student');
-    }
+    if (!canWrite) { alert('Dosya kendi çalışma alanınıza yüklenecek.'); switchWorkspace(isTeacher ? 'teacher' : 'student'); }
     const r = new FileReader();
     r.onload = ev => {
         const ws = isTeacher ? 'teacher' : (collabMode ? activeWorkspace : 'student');
-        applyFullCode(ws, ev.target.result);
-        switchWorkspace(ws);
-        triggerSync(ws, ev.target.result);
+        applyFullCode(ws, ev.target.result); switchWorkspace(ws); triggerSync(ws, ev.target.result);
     };
-    r.readAsText(f);
-    e.target.value = '';
+    r.readAsText(f); e.target.value = '';
 };
 
 function switchWorkspace(ws) {
@@ -708,10 +668,7 @@ function renderPreview() {
     previewTimer = setTimeout(() => {
         const ws = activeWorkspace;
         const m = workspaces[ws].meta || { htmlAttrs: 'lang="tr"', headExtras: '', bodyAttrs: '', externalScripts: '' };
-        const cssCode = workspaces[ws].css.getValue();
-        const jsCode = workspaces[ws].js.getValue();
-        const htmlCode = workspaces[ws].html.getValue();
-
+        const cssCode = workspaces[ws].css.getValue(), jsCode = workspaces[ws].js.getValue(), htmlCode = workspaces[ws].html.getValue();
         const cssHtml = (layerCss && cssCode.trim()) ? `<style>${cssCode}<\/style>` : '';
         const extHtml = layerJs ? (m.externalScripts || '') : '';
         const jsHtml = (layerJs && jsCode.trim()) ? `<script>${jsCode}<\/script>` : '';
@@ -827,6 +784,7 @@ function setRole(t) {
     $('roleBadge').textContent = t ? 'EĞİTMEN' : 'KURSİYER';
     $('roleBtn').textContent = t ? '👨‍🎓 Çıkış' : '🔑 Eğitmen Modu';
     $('roleBtn').className = t ? 'btn' : 'btn soft-amber';
+    if (!t && laserOn) toggleLaser();
     clearInterval(retryTimer); switchWorkspace(t ? 'teacher' : 'student');
     if (peer) { peer.destroy(); peer = null; activeConn = null; setConn('⚪ Çevrimdışı', '#F4F4F5'); }
 }
@@ -864,6 +822,10 @@ function setupConn(conn) {
     conn.on('data', d => {
         if (d.type === 'ws-sync') { applyFullCode(d.ws, d.code, true); if (activeWorkspace !== d.ws) $(d.ws === 'teacher' ? 'pulseTeacher' : 'pulseStudent').style.display = 'inline-block'; }
         else if (d.type === 'focus-teacher') { if (!isTeacher) switchWorkspace('teacher'); }
+        else if (d.type === 'laser') {
+            // Karşıdan gelen oransal lazer noktasını kendi ekran boyutuna çevirip çiz
+            laserPts.push({ x: d.nx * lCanvas.width, y: d.ny * lCanvas.height, t: Date.now(), br: !!d.br });
+        }
         else if (d.type === 'collab') { collabMode = d.enabled; if (d.enabled && !isTeacher) switchWorkspace('teacher'); updateReadOnlyUI(); appendChat('Sistem', d.enabled ? '🤝 Ortak yazım açıldı!' : '🔒 Ortak yazım kapatıldı.', false); }
         else if (d.type === 'chat') appendChat(d.sender, d.msg, false);
         else if (d.type === 'file') addFileToHistory(d.name, d.size, d.data, false);
@@ -903,14 +865,65 @@ function addFileToHistory(name, size, dataUrl, isMe) {
     if (!isMe && !$('rightDrawer').classList.contains('open')) { unreadChats++; $('chatBadge').textContent = unreadChats; $('chatBadge').classList.add('show'); }
 }
 
-const lCanvas = $('laserCanvas'), lCtx = lCanvas.getContext('2d'); let laserOn = false, laserDrawing = false, laserPts = [];
-const resizeL = () => { lCanvas.width = window.innerWidth; lCanvas.height = window.innerHeight; }; window.addEventListener('resize', resizeL); resizeL();
-function toggleLaser() { laserOn = !laserOn; lCanvas.classList.toggle('active', laserOn); $('btnLaser').classList.toggle('active', laserOn); }
-window.addEventListener('keydown', e => { if (e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); toggleLaser(); } });
-lCanvas.addEventListener('mousedown', e => { if (laserOn) { laserDrawing = true; laserPts.push({ x: e.clientX, y: e.clientY, t: Date.now(), br: true }); } });
-lCanvas.addEventListener('mousemove', e => { if (laserOn && laserDrawing) laserPts.push({ x: e.clientX, y: e.clientY, t: Date.now() }); });
+// DÜZELTİLMİŞ & CANLI SENKRONLU LAZER İŞARETÇİ
+const lCanvas = $('laserCanvas'), lCtx = lCanvas.getContext('2d');
+let laserOn = false, laserDrawing = false, laserPts = [], hadLaserPts = false, lastLaserSent = 0;
+
+const resizeL = () => { lCanvas.width = window.innerWidth; lCanvas.height = Math.max(100, window.innerHeight - 48); };
+window.addEventListener('resize', resizeL); resizeL();
+
+function toggleLaser() {
+    laserOn = !laserOn;
+    laserDrawing = false;
+    lCanvas.classList.toggle('active', laserOn);
+    $('btnLaser').classList.toggle('active', laserOn);
+    $('btnLaser').textContent = laserOn ? '🔴 Lazer: AÇIK' : '🔴 Lazer';
+}
+window.addEventListener('keydown', e => {
+    if (e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); if (isTeacher) toggleLaser(); }
+    if (e.key === 'Escape' && laserOn) toggleLaser();
+});
+
+function emitLaserPoint(clientX, clientY, isBreak) {
+    const rect = lCanvas.getBoundingClientRect();
+    const x = clientX - rect.left, y = clientY - rect.top;
+    laserPts.push({ x, y, t: Date.now(), br: isBreak });
+
+    const now = Date.now();
+    if (activeConn?.open && (isBreak || now - lastLaserSent > 28)) {
+        lastLaserSent = now;
+        activeConn.send({ type: 'laser', nx: x / lCanvas.width, ny: y / lCanvas.height, br: isBreak });
+    }
+}
+
+lCanvas.addEventListener('mousedown', e => { if (!laserOn) return; laserDrawing = true; emitLaserPoint(e.clientX, e.clientY, true); });
+lCanvas.addEventListener('mousemove', e => { if (laserOn && laserDrawing) emitLaserPoint(e.clientX, e.clientY, false); });
 window.addEventListener('mouseup', () => { laserDrawing = false; });
-(function loopLaser() { if (laserPts.length) { const now = Date.now(); laserPts = laserPts.filter(p => now - p.t < 1400); lCtx.clearRect(0, 0, lCanvas.width, lCanvas.height); for (let i = 1; i < laserPts.length; i++) { if (laserPts[i].br) continue; const a = 1 - (now - laserPts[i].t) / 1400; lCtx.beginPath(); lCtx.moveTo(laserPts[i-1].x, laserPts[i-1].y); lCtx.lineTo(laserPts[i].x, laserPts[i].y); lCtx.strokeStyle = `rgba(239, 68, 68, ${a})`; lCtx.lineWidth = 6 * a; lCtx.lineCap = 'round'; lCtx.stroke(); } } requestAnimationFrame(loopLaser); })();
+
+(function loopLaser() {
+    const now = Date.now();
+    laserPts = laserPts.filter(p => now - p.t < 1400);
+    if (laserPts.length > 0) {
+        hadLaserPts = true;
+        lCtx.clearRect(0, 0, lCanvas.width, lCanvas.height);
+        for (let i = 1; i < laserPts.length; i++) {
+            if (laserPts[i].br) continue;
+            const a = 1 - (now - laserPts[i].t) / 1400;
+            lCtx.beginPath();
+            lCtx.moveTo(laserPts[i - 1].x, laserPts[i - 1].y);
+            lCtx.lineTo(laserPts[i].x, laserPts[i].y);
+            lCtx.strokeStyle = `rgba(239, 68, 68, ${a})`;
+            lCtx.lineWidth = 6 * a;
+            lCtx.lineCap = 'round';
+            lCtx.stroke();
+        }
+    } else if (hadLaserPts) {
+        // Son nokta bittiğinde ekranı mutlaka temizle (takılma olmaz!)
+        lCtx.clearRect(0, 0, lCanvas.width, lCanvas.height);
+        hadLaserPts = false;
+    }
+    requestAnimationFrame(loopLaser);
+})();
 
 function openModal(id) { $(id).classList.add('open'); } function closeModal(id) { $(id).classList.remove('open'); }
 function toggleLayout(m) { document.body.classList.remove('layout-editor', 'layout-preview'); if (m !== 'split') document.body.classList.add('layout-' + m); if (editor) setTimeout(() => editor.layout(), 50); }
