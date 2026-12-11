@@ -39,14 +39,19 @@ const DEFAULT_STUDENT='<!DOCTYPE html>\n<html lang="tr">\n<head>\n  <meta charse
 let peer=null,activeConn=null,editor=null,models={},activeWorkspace='student',collabMode=false,isApplyingRemote=false,saveTimer=null;
 let fCanvas=null,isBoardSyncing=false,boardTimer=null,boardBrush=false;
 let soundNotificationsEnabled=true,soundPrimed=false,studentClassEnded=false,reconnectTimer=null,reconnectAttempt=0;
-function updateSoundButton(){const b=$('soundBtn');if(b){b.textContent=soundNotificationsEnabled?'🔔 Ses Açık':'🔕 Ses Kapalı';b.setAttribute('aria-pressed',String(soundNotificationsEnabled));}}
-function prepareSoundNotifications(){if(soundPrimed)return;soundPrimed=true;['soundRequest','soundConnected','soundMessage'].forEach(id=>{const a=$(id);if(!a)return;const oldMuted=a.muted;a.muted=true;const p=a.play();if(p&&p.then)p.then(()=>{a.pause();a.currentTime=0;a.muted=oldMuted;}).catch(()=>{a.muted=oldMuted;});else{a.pause();a.currentTime=0;a.muted=oldMuted;}});}
-function toggleSoundNotifications(){soundNotificationsEnabled=!soundNotificationsEnabled;updateSoundButton();if(soundNotificationsEnabled)prepareSoundNotifications();}
+function updateSoundButton(){const b=$('soundBtn');if(b){b.textContent=!soundNotificationsEnabled?'🔕 Ses Kapalı':(soundPrimed?'🔔 Ses Açık':'🔔 Ses Aç');b.setAttribute('aria-pressed',String(soundNotificationsEnabled));}}
+function prepareSoundNotifications(){if(soundPrimed)return;soundPrimed=true;updateSoundButton();['soundRequest','soundConnected','soundMessage'].forEach(id=>{const a=$(id);if(!a)return;const oldMuted=a.muted;a.muted=true;const p=a.play();if(p&&p.then)p.then(()=>{a.pause();a.currentTime=0;a.muted=oldMuted;}).catch(()=>{a.muted=oldMuted;});else{a.pause();a.currentTime=0;a.muted=oldMuted;}});}
+function toggleSoundNotifications(){if(soundNotificationsEnabled&&!soundPrimed){prepareSoundNotifications();return;}soundNotificationsEnabled=!soundNotificationsEnabled;if(soundNotificationsEnabled)prepareSoundNotifications();updateSoundButton();}
 function playNotificationSound(kind){if(!soundNotificationsEnabled)return;const id=({request:'soundRequest',connected:'soundConnected',message:'soundMessage'})[kind];const a=id&&$(id);if(!a)return;a.pause();a.currentTime=0;a.play().catch(()=>{});}
 updateSoundButton();
+const STUDENT_ROOM_STORAGE_KEY='wk_student_room';
+const STUDENT_AUTOJOIN_KEY='wk_student_autojoin';
 const roomFromUrl=new URLSearchParams(location.search).get('sinif');
+const savedStudentRoom=localStorage.getItem(STUDENT_ROOM_STORAGE_KEY)||'';
 const currentStudentName='Kursiyer';
-if(roomFromUrl)$('roomInput').value=roomFromUrl;
+if(roomFromUrl){$('roomInput').value=roomFromUrl;localStorage.setItem(STUDENT_ROOM_STORAGE_KEY,roomFromUrl);localStorage.setItem(STUDENT_AUTOJOIN_KEY,'1');}
+else if(savedStudentRoom)$('roomInput').value=savedStudentRoom;
+const shouldAutoJoinOnLoad=!!roomFromUrl||localStorage.getItem(STUDENT_AUTOJOIN_KEY)==='1';
 function teacherPeerId(){const raw=$('roomInput').value.trim().toLowerCase().replace(/[^a-z0-9-_]/g,'')||'ders-101';return PEER_PREFIX+raw;}
 function setStatus(text,color='#F4F4F5'){ $('connPill').textContent=text; $('connPill').style.background=color; }
 function canWrite(){return activeWorkspace==='student'||(activeWorkspace==='teacher'&&collabMode);}
@@ -67,7 +72,7 @@ require(['vs/editor/editor.main'],function(){
   models.teacher=monaco.editor.createModel(teacherCode,'html');models.student=monaco.editor.createModel(studentCode,'html');
   editor=monaco.editor.create($('monaco'),{model:models.student,theme:'vs',fontSize:16,fontFamily:"'JetBrains Mono', monospace",lineNumbers:'on',minimap:{enabled:false},automaticLayout:true,wordWrap:'on',tabSize:2,scrollBeyondLastLine:false,padding:{top:10},readOnly:false});
   models.teacher.onDidChangeContent(()=>handleLocalChange('teacher',models.teacher.getValue()));models.student.onDidChangeContent(()=>handleLocalChange('student',models.student.getValue()));
-  editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,downloadCurrent);updateWriteState();renderPreview();setStatus('🔌 Bağlanmak için düğmeye basın','#E0F2FE');
+  editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,downloadCurrent);updateWriteState();renderPreview();if(shouldAutoJoinOnLoad){setStatus('🟡 Ders odasına yeniden bağlanılıyor…','#FEF3C7');joinRoom(false);}else setStatus('🔌 Bağlanmak için düğmeye basın','#E0F2FE');
 });
 function clearReconnectTimer(){if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}}
 function scheduleStudentReconnect(reason='Bağlantı koptu'){
@@ -105,9 +110,12 @@ function connectToTeacher(){
   if(!conn){scheduleStudentReconnect('Eğitmene bağlanılamadı');return;}
   activeConn=conn;wireConnection(conn);
 }
-function joinRoom(){
-  prepareSoundNotifications();studentClassEnded=false;clearReconnectTimer();reconnectAttempt=0;
-  if(activeConn?.open){playNotificationSound('connected');setStatus('🟢 Eğitmene bağlı','#DCFCE7');return;}
+function joinRoom(userInitiated=true){
+  if(userInitiated)prepareSoundNotifications();
+  if(!models.student){setStatus('🟡 Editör hazırlanıyor; birazdan tekrar deneyin','#FEF3C7');return;}
+  studentClassEnded=false;clearReconnectTimer();reconnectAttempt=0;
+  const roomValue=$('roomInput').value.trim()||'ders-101';$('roomInput').value=roomValue;localStorage.setItem(STUDENT_ROOM_STORAGE_KEY,roomValue);localStorage.setItem(STUDENT_AUTOJOIN_KEY,'1');
+  if(activeConn?.open){if(userInitiated)playNotificationSound('connected');setStatus('🟢 Eğitmene bağlı','#DCFCE7');return;}
   if(peer&&!peer.destroyed){if(peer.disconnected){try{peer.reconnect();}catch{}if(peer.disconnected)scheduleStudentReconnect('Sunucu bağlantısı yenileniyor');}else connectToTeacher();return;}
   createStudentPeer();
 }
@@ -130,17 +138,17 @@ function wireConnection(conn){
     if(data.type==='ping'){lastPong=Date.now();if(conn.open)try{conn.send({type:'pong',at:data.at});}catch{}return;}
     if(data.type==='pong'){lastPong=Date.now();return;}
     if(data.type==='class-ended'){
-      studentClassEnded=true;clearReconnectTimer();clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;
+      studentClassEnded=true;clearReconnectTimer();localStorage.removeItem(STUDENT_AUTOJOIN_KEY);clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;
       setStatus('⚪ Eğitmen dersi kapattı','#F4F4F5');setTimeout(()=>{try{conn.close();}catch{}},150);return;
     }
     if(data.type==='busy'){
-      studentClassEnded=true;clearReconnectTimer();clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;
+      studentClassEnded=true;clearReconnectTimer();localStorage.removeItem(STUDENT_AUTOJOIN_KEY);clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;
       setStatus('🟠 Bu oda başka bir kursiyerle dolu','#FEF3C7');setTimeout(()=>{try{conn.close();}catch{}},150);return;
     }
     handleIncoming(data);
   });
   conn.on('close',()=>{clearTimeout(openTimeout);clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;if(!studentClassEnded)scheduleStudentReconnect('Bağlantı koptu');});
-  conn.on('error',()=>{clearTimeout(openTimeout);clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;if(!studentClassEnded)scheduleStudentReconnect('Veri bağlantısı hatası');});
+  conn.on('error',()=>{clearTimeout(openTimeout);clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;try{conn.close();}catch{}if(!studentClassEnded)scheduleStudentReconnect('Veri bağlantısı hatası');});
 }
 function handleIncoming(data){
   if(!data||typeof data!=='object')return;
@@ -167,5 +175,5 @@ function clearBoard(){if(!fCanvas)return;if(confirm('Tahta temizlensin mi?'))fCa
 $('boardBody').addEventListener('dblclick',()=>{if(fCanvas)fCanvas.setDimensions({width:$('boardBody').clientWidth,height:$('boardBody').clientHeight});});
 window.addEventListener('resize',()=>{if(fCanvas)fCanvas.setDimensions({width:$('boardBody').clientWidth,height:$('boardBody').clientHeight});});
 </script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a68210e79c0c0c33',t:'MTc5Njk2NjY5OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a68210e79c0c0c33',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
