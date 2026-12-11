@@ -36,6 +36,7 @@ const DEFAULT_STUDENT='<!DOCTYPE html>\n<html lang="tr">\n<head>\n  <meta charse
 let peer=null,activeConn=null,editor=null,models={},activeWorkspace='student',collabMode=false,isApplyingRemote=false,saveTimer=null;
 let fCanvas=null,isBoardSyncing=false,boardTimer=null,boardBrush=false;
 const roomFromUrl=new URLSearchParams(location.search).get('sinif');
+const currentStudentName='Kursiyer';
 if(roomFromUrl)$('roomInput').value=roomFromUrl;
 function teacherPeerId(){const raw=$('roomInput').value.trim().toLowerCase().replace(/[^a-z0-9-_]/g,'')||'ders-101';return PEER_PREFIX+raw;}
 function setStatus(text,color='#F4F4F5'){ $('connPill').textContent=text; $('connPill').style.background=color; }
@@ -85,7 +86,7 @@ function handleIncoming(data){
 function toggleDrawer(){$('drawer').classList.toggle('open');}
 function switchDrawerTab(button,id){document.querySelectorAll('.drawer-tab').forEach(b=>b.classList.remove('active'));document.querySelectorAll('.drawer-panel').forEach(p=>p.classList.remove('active'));button.classList.add('active');$(id).classList.add('active');}
 function appendChat(sender,msg,isMe){const item=document.createElement('div');item.className='chat-msg'+(isMe?' me':'');const b=document.createElement('b');b.textContent=sender+': ';item.appendChild(b);item.appendChild(document.createTextNode(msg));$('chatList').appendChild(item);$('chatList').scrollTop=$('chatList').scrollHeight;}
-function sendChat(){const input=$('chatInput'),msg=input.value.trim();if(!msg)return;if(!activeConn?.open){alert('Önce eğitmen odasına bağlanın.');return;}appendChat('Kursiyer',msg,true);activeConn.send({type:'chat',sender:'Kursiyer',msg});input.value='';}
+function sendChat(){const input=$('chatInput'),msg=input.value.trim();if(!msg)return;if(!activeConn?.open){alert('Önce eğitmen odasına bağlanın.');return;}const sender=currentStudentName;appendChat(sender,msg,true);activeConn.send({type:'chat',sender,msg});input.value='';}
 function sendFile(){const input=$('fileInput'),file=input.files[0];if(!file)return;if(!activeConn?.open){alert('Önce eğitmen odasına bağlanın.');return;}if(file.size>10*1024*1024){alert('Dosya 10 MB sınırını aşamaz.');return;}const reader=new FileReader();reader.onload=()=>{activeConn.send({type:'file',name:file.name,size:file.size,data:reader.result});addFile(file.name,file.size,reader.result,'Eğitmene gönderildi');input.value='';};reader.readAsDataURL(file);}
 function addFile(name,size,data,label){const item=document.createElement('div');item.className='chat-msg file-item';const b=document.createElement('b');b.textContent=(label||'Dosya')+': ';item.appendChild(b);item.appendChild(document.createTextNode(`${name||'dosya'} (${Math.round((size||0)/1024)} KB) `));if(data){const a=document.createElement('a');a.href=data;a.download=name||'dosya';a.textContent='⬇️ İndir';item.appendChild(a);} $('fileList').prepend(item);}
 function toggleBoard(){$('boardOverlay').classList.toggle('open');if($('boardOverlay').classList.contains('open'))initBoard();}
