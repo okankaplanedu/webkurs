@@ -14,7 +14,7 @@
 <body>
 <header class="topbar">
   <div class="group"><div class="brand">⚡ BİLGİ BECERİ <span style="font-size:10px;color:#0369A1">// KURSİYER</span></div><span class="pill" id="connPill">⚪ Bağlanıyor…</span></div>
-  <div class="group"><label for="roomInput" style="font-size:11px;font-weight:700">ODA</label><input id="roomInput" class="inp" style="width:125px" value="ders-101"><button class="btn green" onclick="joinRoom()">🔌 Bağlan</button></div>
+  <div class="group"><label for="roomInput" style="font-size:11px;font-weight:700">ODA</label><input id="roomInput" class="inp" style="width:125px" value="ders-101"><button class="btn green" onclick="joinRoom()">🔌 Bağlan / Yeniden Bağlan</button><button class="btn" id="soundBtn" onclick="toggleSoundNotifications()">🔔 Ses Aç</button></div>
   <div class="group"><div class="tabs"><button class="tab" id="tabTeacher" onclick="switchWorkspace('teacher')">📄 Eğitmen Alanı</button><button class="tab active" id="tabStudent" onclick="switchWorkspace('student')">📄 Kursiyer Alanı</button></div><button class="btn blue" onclick="toggleDrawer()">💬 Sohbet &amp; Dosya</button><button class="btn" onclick="toggleBoard()">🎨 Tahta</button></div>
 </header>
 <main class="workspace">
@@ -23,6 +23,9 @@
 </main>
 <aside class="drawer" id="drawer"><div class="drawer-head"><span>💬 CANLI SINIF</span><button class="btn" onclick="toggleDrawer()">✖</button></div><div class="drawer-tabs"><button class="drawer-tab active" onclick="switchDrawerTab(this,'chatPanel')">Sohbet</button><button class="drawer-tab" onclick="switchDrawerTab(this,'filesPanel')">Dosyalar</button></div><div class="drawer-panel active" id="chatPanel"><div class="chat-list" id="chatList"><div class="chat-msg"><b>Sistem:</b> Eğitmenle bağlantı kurunca sohbet edebilirsiniz.</div></div><div class="chat-input"><input id="chatInput" class="inp" placeholder="Mesaj yaz…" onkeydown="if(event.key==='Enter')sendChat()"><button class="btn blue" onclick="sendChat()">Gönder</button></div></div><div class="drawer-panel" id="filesPanel"><div class="file-area"><b style="font-size:12px">Eğitmene dosya gönder</b><input id="fileInput" type="file"><button class="btn blue" onclick="sendFile()">📎 Dosyayı Gönder</button><span class="small-note">En fazla 10 MB</span></div><div class="chat-list" id="fileList"></div></div></aside>
 <div class="board-overlay" id="boardOverlay"><div class="board-head"><strong style="margin-right:8px">🎨 ORTAK TAHTA</strong><button class="btn" onclick="addBoardText()">T Yazı</button><button class="btn" onclick="addBoardRect()">⬜ Kutu</button><button class="btn" onclick="toggleBoardBrush()">✏️ Kalem</button><button class="btn red" onclick="clearBoard()">🧹 Temizle</button><span class="small-note" style="margin-left:auto">Tahta eğitmenle canlı senkronize edilir.</span><button class="btn" onclick="toggleBoard()">✖</button></div><div class="board-body" id="boardBody"><canvas id="boardCanvas"></canvas></div></div>
+<audio id="soundRequest" src="./sounds/connection-request.mp3" preload="auto"></audio>
+<audio id="soundConnected" src="./sounds/connected.mp3" preload="auto"></audio>
+<audio id="soundMessage" src="./sounds/message.mp3" preload="auto"></audio>
 <script>
 window.MonacoEnvironment={getWorkerUrl:function(){const base='https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/';return `data:text/javascript;charset=utf-8,${encodeURIComponent(`self.MonacoEnvironment={baseUrl:'${base}'};importScripts('${base}vs/base/worker/workerMain.js');`)}`;}};
 </script>
@@ -35,6 +38,12 @@ const $=id=>document.getElementById(id);
 const DEFAULT_STUDENT='<!DOCTYPE html>\n<html lang="tr">\n<head>\n  <meta charset="UTF-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1.0">\n  <title>Kursiyer Çalışma Alanı</title>\n  <style>body{font-family:Arial,sans-serif;margin:40px;line-height:1.6}h1{color:#0369A1}</style>\n</head>\n<body>\n  <h1>Merhaba! 👋</h1>\n  <p>Kodunuzu bu alanda düzenleyin. Eğitmeniniz değişikliklerinizi canlı olarak görebilir.</p>\n</body>\n</html>';
 let peer=null,activeConn=null,editor=null,models={},activeWorkspace='student',collabMode=false,isApplyingRemote=false,saveTimer=null;
 let fCanvas=null,isBoardSyncing=false,boardTimer=null,boardBrush=false;
+let soundNotificationsEnabled=true,soundPrimed=false,studentClassEnded=false,reconnectTimer=null,reconnectAttempt=0;
+function updateSoundButton(){const b=$('soundBtn');if(b){b.textContent=soundNotificationsEnabled?'🔔 Ses Açık':'🔕 Ses Kapalı';b.setAttribute('aria-pressed',String(soundNotificationsEnabled));}}
+function prepareSoundNotifications(){if(soundPrimed)return;soundPrimed=true;['soundRequest','soundConnected','soundMessage'].forEach(id=>{const a=$(id);if(!a)return;const oldMuted=a.muted;a.muted=true;const p=a.play();if(p&&p.then)p.then(()=>{a.pause();a.currentTime=0;a.muted=oldMuted;}).catch(()=>{a.muted=oldMuted;});else{a.pause();a.currentTime=0;a.muted=oldMuted;}});}
+function toggleSoundNotifications(){soundNotificationsEnabled=!soundNotificationsEnabled;updateSoundButton();if(soundNotificationsEnabled)prepareSoundNotifications();}
+function playNotificationSound(kind){if(!soundNotificationsEnabled)return;const id=({request:'soundRequest',connected:'soundConnected',message:'soundMessage'})[kind];const a=id&&$(id);if(!a)return;a.pause();a.currentTime=0;a.play().catch(()=>{});}
+updateSoundButton();
 const roomFromUrl=new URLSearchParams(location.search).get('sinif');
 const currentStudentName='Kursiyer';
 if(roomFromUrl)$('roomInput').value=roomFromUrl;
@@ -58,34 +67,93 @@ require(['vs/editor/editor.main'],function(){
   models.teacher=monaco.editor.createModel(teacherCode,'html');models.student=monaco.editor.createModel(studentCode,'html');
   editor=monaco.editor.create($('monaco'),{model:models.student,theme:'vs',fontSize:16,fontFamily:"'JetBrains Mono', monospace",lineNumbers:'on',minimap:{enabled:false},automaticLayout:true,wordWrap:'on',tabSize:2,scrollBeyondLastLine:false,padding:{top:10},readOnly:false});
   models.teacher.onDidChangeContent(()=>handleLocalChange('teacher',models.teacher.getValue()));models.student.onDidChangeContent(()=>handleLocalChange('student',models.student.getValue()));
-  editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,downloadCurrent);updateWriteState();renderPreview();joinRoom();
+  editor.addCommand(monaco.KeyMod.CtrlCmd|monaco.KeyCode.KeyS,downloadCurrent);updateWriteState();renderPreview();setStatus('🔌 Bağlanmak için düğmeye basın','#E0F2FE');
 });
-function joinRoom(){
-  const room=teacherPeerId();if(peer){try{peer.destroy();}catch{}peer=null;activeConn=null;}
+function clearReconnectTimer(){if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}}
+function scheduleStudentReconnect(reason='Bağlantı koptu'){
+  if(studentClassEnded||reconnectTimer)return;
+  const wait=Math.min(30000,1200*(2**Math.min(reconnectAttempt++,5)));
+  setStatus(`🟡 ${reason}; ${Math.ceil(wait/1000)} sn sonra yeniden bağlanılıyor…`,'#FEF3C7');
+  reconnectTimer=setTimeout(()=>{
+    reconnectTimer=null;if(studentClassEnded)return;
+    if(!peer||peer.destroyed){createStudentPeer();return;}
+    if(peer.disconnected){try{peer.reconnect();}catch{}if(peer.disconnected)scheduleStudentReconnect('Sunucu bağlantısı yenileniyor');}
+    else connectToTeacher();
+  },wait);
+}
+function createStudentPeer(){
   if(typeof Peer==='undefined'){setStatus('🔴 PeerJS yüklenemedi','#FEE2E2');return;}
+  setStatus('🟡 Bağlantı sunucusuna bağlanılıyor…','#FEF3C7');
+  let currentPeer;try{currentPeer=new Peer();}catch(err){setStatus('🔴 Peer açılamadı: '+err.message,'#FEE2E2');scheduleStudentReconnect('Peer açılamadı');return;}
+  peer=currentPeer;
+  currentPeer.on('open',()=>{if(peer!==currentPeer||studentClassEnded)return;reconnectAttempt=0;clearReconnectTimer();connectToTeacher();});
+  currentPeer.on('disconnected',()=>{if(peer===currentPeer&&!studentClassEnded)scheduleStudentReconnect('Sunucu bağlantısı kesildi');});
+  currentPeer.on('error',err=>{
+    if(peer!==currentPeer||studentClassEnded)return;
+    if(activeConn&&!activeConn.open){try{activeConn.close();}catch{}activeConn=null;}
+    const label=err.type==='peer-unavailable'?'Eğitmen odası bulunamadı':'Bağlantı hatası ('+(err.type||'peer')+')';
+    scheduleStudentReconnect(label);
+  });
+  currentPeer.on('close',()=>{if(peer!==currentPeer)return;peer=null;if(!studentClassEnded)scheduleStudentReconnect('Bağlantı sunucusu kapandı');});
+}
+function connectToTeacher(){
+  if(studentClassEnded||!peer||peer.destroyed||peer.disconnected)return;
+  if(activeConn?.open){setStatus('🟢 Eğitmene bağlı','#DCFCE7');return;}
+  if(activeConn){try{activeConn.close();}catch{}activeConn=null;}
   setStatus('🟡 Eğitmen aranıyor…','#FEF3C7');
-  peer=new Peer();
-  peer.on('open',()=>{const conn=peer.connect(room,{reliable:true});activeConn=conn;wireConnection(conn);});
-  peer.on('error',err=>{setStatus('🔴 Bağlantı hatası: '+(err.type||'peer'),'#FEE2E2');});
+  let conn;try{conn=peer.connect(teacherPeerId(),{reliable:true});}catch{scheduleStudentReconnect('Eğitmene bağlanılamadı');return;}
+  if(!conn){scheduleStudentReconnect('Eğitmene bağlanılamadı');return;}
+  activeConn=conn;wireConnection(conn);
+}
+function joinRoom(){
+  prepareSoundNotifications();studentClassEnded=false;clearReconnectTimer();reconnectAttempt=0;
+  if(activeConn?.open){playNotificationSound('connected');setStatus('🟢 Eğitmene bağlı','#DCFCE7');return;}
+  if(peer&&!peer.destroyed){if(peer.disconnected){try{peer.reconnect();}catch{}if(peer.disconnected)scheduleStudentReconnect('Sunucu bağlantısı yenileniyor');}else connectToTeacher();return;}
+  createStudentPeer();
 }
 function wireConnection(conn){
-  conn.on('open',()=>{setStatus('🟢 Eğitmene bağlı','#DCFCE7');conn.send({type:'ws-sync',ws:'student',code:models.student.getValue()});});
-  conn.on('data',handleIncoming);
-  conn.on('close',()=>{setStatus('🟡 Bağlantı kesildi — yeniden bağlanın','#FEF3C7');activeConn=null;});
-  conn.on('error',()=>setStatus('🔴 Veri bağlantısı hatası','#FEE2E2'));
+  let heartbeatTimer=null,lastPong=Date.now();
+  const openTimeout=setTimeout(()=>{if(!conn.open&&!studentClassEnded){if(activeConn===conn)activeConn=null;try{conn.close();}catch{}scheduleStudentReconnect('Eğitmen yanıt vermedi');}},20000);
+  conn.on('open',()=>{
+    clearTimeout(openTimeout);if(studentClassEnded){try{conn.close();}catch{}return;}
+    activeConn=conn;reconnectAttempt=0;clearReconnectTimer();lastPong=Date.now();
+    setStatus('🟢 Eğitmene bağlı','#DCFCE7');playNotificationSound('connected');
+    try{conn.send({type:'ws-sync',ws:'student',code:models.student.getValue()});}catch{}
+    heartbeatTimer=setInterval(()=>{
+      if(activeConn!==conn||!conn.open){clearInterval(heartbeatTimer);return;}
+      if(Date.now()-lastPong>120000){setStatus('🟡 Yanıt alınamadı; yeniden bağlanılıyor…','#FEF3C7');conn.close();return;}
+      try{conn.send({type:'ping',at:Date.now()});}catch{conn.close();}
+    },25000);
+  });
+  conn.on('data',data=>{
+    if(!data||typeof data!=='object')return;
+    if(data.type==='ping'){lastPong=Date.now();if(conn.open)try{conn.send({type:'pong',at:data.at});}catch{}return;}
+    if(data.type==='pong'){lastPong=Date.now();return;}
+    if(data.type==='class-ended'){
+      studentClassEnded=true;clearReconnectTimer();clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;
+      setStatus('⚪ Eğitmen dersi kapattı','#F4F4F5');setTimeout(()=>{try{conn.close();}catch{}},150);return;
+    }
+    if(data.type==='busy'){
+      studentClassEnded=true;clearReconnectTimer();clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;
+      setStatus('🟠 Bu oda başka bir kursiyerle dolu','#FEF3C7');setTimeout(()=>{try{conn.close();}catch{}},150);return;
+    }
+    handleIncoming(data);
+  });
+  conn.on('close',()=>{clearTimeout(openTimeout);clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;if(!studentClassEnded)scheduleStudentReconnect('Bağlantı koptu');});
+  conn.on('error',()=>{clearTimeout(openTimeout);clearInterval(heartbeatTimer);if(activeConn===conn)activeConn=null;if(!studentClassEnded)scheduleStudentReconnect('Veri bağlantısı hatası');});
 }
 function handleIncoming(data){
   if(!data||typeof data!=='object')return;
   if(data.type==='ws-sync')applyRemoteCode(data.ws,data.code);
   else if(data.type==='collab'){collabMode=!!data.enabled;updateWriteState();}
   else if(data.type==='chat')appendChat(data.sender||'Eğitmen',String(data.msg||''),false);
-  else if(data.type==='file')addFile(data.name,data.size,data.data,'Eğitmenden dosya');
+  else if(data.type==='file'){playNotificationSound('message');addFile(data.name,data.size,data.data,'Eğitmenden dosya');}
   else if(data.type==='focus-teacher')switchWorkspace('teacher');
   else if(data.type==='board-sync')applyBoardSync(data.json);
 }
 function toggleDrawer(){$('drawer').classList.toggle('open');}
 function switchDrawerTab(button,id){document.querySelectorAll('.drawer-tab').forEach(b=>b.classList.remove('active'));document.querySelectorAll('.drawer-panel').forEach(p=>p.classList.remove('active'));button.classList.add('active');$(id).classList.add('active');}
-function appendChat(sender,msg,isMe){const item=document.createElement('div');item.className='chat-msg'+(isMe?' me':'');const b=document.createElement('b');b.textContent=sender+': ';item.appendChild(b);item.appendChild(document.createTextNode(msg));$('chatList').appendChild(item);$('chatList').scrollTop=$('chatList').scrollHeight;}
+function appendChat(sender,msg,isMe){if(!isMe)playNotificationSound('message');const item=document.createElement('div');item.className='chat-msg'+(isMe?' me':'');const b=document.createElement('b');b.textContent=sender+': ';item.appendChild(b);item.appendChild(document.createTextNode(msg));$('chatList').appendChild(item);$('chatList').scrollTop=$('chatList').scrollHeight;}
 function sendChat(){const input=$('chatInput'),msg=input.value.trim();if(!msg)return;if(!activeConn?.open){alert('Önce eğitmen odasına bağlanın.');return;}const sender=currentStudentName;appendChat(sender,msg,true);activeConn.send({type:'chat',sender,msg});input.value='';}
 function sendFile(){const input=$('fileInput'),file=input.files[0];if(!file)return;if(!activeConn?.open){alert('Önce eğitmen odasına bağlanın.');return;}if(file.size>10*1024*1024){alert('Dosya 10 MB sınırını aşamaz.');return;}const reader=new FileReader();reader.onload=()=>{activeConn.send({type:'file',name:file.name,size:file.size,data:reader.result});addFile(file.name,file.size,reader.result,'Eğitmene gönderildi');input.value='';};reader.readAsDataURL(file);}
 function addFile(name,size,data,label){const item=document.createElement('div');item.className='chat-msg file-item';const b=document.createElement('b');b.textContent=(label||'Dosya')+': ';item.appendChild(b);item.appendChild(document.createTextNode(`${name||'dosya'} (${Math.round((size||0)/1024)} KB) `));if(data){const a=document.createElement('a');a.href=data;a.download=name||'dosya';a.textContent='⬇️ İndir';item.appendChild(a);} $('fileList').prepend(item);}
