@@ -3,8 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!-- Şifre açılana kadar göreceli kaynaklar bilgibeceri.com/webkurs/ üzerinden çekilir -->
-    <base id="base-url" href="https://bilgibeceri.com/webkurs/" />
+    <base id="base-url" href="./" />
     <title>BİLGİ BECERİ // EĞİTMEN STÜDYOSU</title>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
     <style>
@@ -102,9 +101,6 @@
         .chat-msg { padding: 7px 10px; border: var(--border); border-radius: 8px; font-size: 12.5px; max-width: 88%; background: #fff; word-break: break-word; }
         .chat-msg.me { align-self: flex-end; background: var(--c-ok-bg); }
         .chat-input-bar { padding: 8px 10px; border-top: var(--border); display: flex; gap: 6px; background: #fff; }
-        #lockOverlay { position: fixed; inset: 0; background: rgba(246,246,244,0.96); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 20px; }
-        body.is-teacher #lockOverlay { display: none; }
-        .lock-card { background: #fff; border: var(--border); border-radius: 12px; padding: 28px; max-width: 420px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.1); display: flex; flex-direction: column; gap: 12px; }
         .layout-editor #editorPane { width: 100% !important; }
         .layout-editor #resizer, .layout-editor #previewPane { display: none; }
         .layout-preview #editorPane, .layout-preview #resizer { display: none; }
@@ -113,14 +109,6 @@
     </style>
 </head>
 <body>
-<div id="lockOverlay">
-    <div class="lock-card">
-        <strong style="font-size:16px;">🔒 EĞİTMEN STÜDYOSU KİLİTLİ</strong>
-        <p style="font-size:13px; color:#52525B; line-height:1.5;">Bu sayfa güvenlik gereği yalnızca <b>bilgibeceri.com/webkurs/default.asp</b> üzerinden şifre doğrulaması yapılarak açılabilir.</p>
-        <a href="https://bilgibeceri.com/webkurs/default.asp" class="btn soft-green" style="justify-content:center; padding:9px;">🔑 Eğitmen Girişine Git</a>
-        <a href="https://okankaplanedu.github.io/webkurs/kursiyer.html" class="btn soft-blue" style="justify-content:center; padding:9px;">👨‍🎓 Kursiyer Sayfasına Git</a>
-    </div>
-</div>
 <header class="topbar">
     <div class="group">
         <div class="brand">⚡ BİLGİ BECERİ <span class="pill role" id="roleBadge">KİLİTLİ</span></div>
@@ -174,11 +162,9 @@ window.MonacoEnvironment = { getWorkerUrl: function () { const base = 'https://c
 <script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.2/peerjs.min.js"></script>
 <script>
-const STUDENT_URL = "https://okankaplanedu.github.io/webkurs/kursiyer.html";
+const STUDENT_URL = new URL('./kursiyer.html', window.location.href).href;
 const PEER_PREFIX = "okankaplan-webkurs-";
-const ALLOWED_ORIGINS = ["https://bilgibeceri.com", "https://www.bilgibeceri.com"];
 const $ = id => document.getElementById(id);
-const GITHUB_BASE_URL = new URL('./', window.location.href).href;
 let curriculumData = { kursAdi: "Bilgi Beceri // Canlı Web Eğitimi", dersler: [{ id: "d0", title: "🚀 0. Kurs Tanıtımı & Yol Haritası", duration: "Açılış", summary: "HTML, CSS, JS, Kütüphaneler, UI Frameworks ve Snippet'ler", homework: "Sekmeleri inceleyin.", code: `<!DOCTYPE html>
 <html lang="tr"><head><meta charset="UTF-8"><title>Bilgi Beceri // Canlı Ders</title><style>
 :root { --ink:#18181B; --bg:#F6F6F4; } * { box-sizing:border-box; margin:0; padding:0; } body { font-family:'Segoe UI',sans-serif; background:var(--bg); color:var(--ink); line-height:1.5; } header { background:#FFF; border-bottom:1px solid var(--ink); padding:14px 20px; display:flex; justify-content:space-between; align-items:center; } nav span { padding:4px 10px; border:1px solid var(--ink); border-radius:99px; background:#DCFCE7; color:#15803D; font-size:12px; font-weight:700; } main { max-width:820px; margin:18px auto; padding:0 14px; display:grid; gap:14px; } .card { background:#FFF; border:1px solid var(--ink); border-radius:10px; padding:18px; } .tabs { display:flex; flex-wrap:wrap; gap:7px; margin-top:12px; } .tbtn { padding:6px 11px; border:1px solid var(--ink); border-radius:7px; background:#FFF; font-weight:700; font-size:12px; cursor:pointer; } .tbtn.active { background:var(--ink); color:#FFF; } pre { background:#18181B; color:#E4E4E7; padding:12px; border-radius:8px; font-size:12.5px; overflow-x:auto; margin:10px 0; } footer { text-align:center; padding:12px; font-size:12px; color:#71717A; }
@@ -191,11 +177,11 @@ async function loadCurCache() { try { const db = await openCacheDB(); return awa
 let editor, workspaces = { teacher: {}, student: {} }, currentLessonId = null;
 let activeWorkspace = 'teacher', activeSubTab = 'full', isUpdating = false;
 let currentFontSize = 18, currentTheme = 'vs', logCount = 0;
-let isTeacher = false, aspAuthorized = false, collabMode = false;
+let isTeacher = false, collabMode = false;
 let layerCss = true, layerJs = true, xrayOn = false, divMode = false, inspectOn = false;
 let fCanvas = null, brushOn = false, isBoardSyncing = false, peer = null, activeConn = null, unreadChats = 0;
-window.addEventListener('message', e => { if (ALLOWED_ORIGINS.includes(e.origin) && e.data && e.data.type === 'asp-teacher-auth') { aspAuthorized = true; unlockTeacherRole(); } });
-function unlockTeacherRole() { if (isTeacher) return; isTeacher = true; const baseEl = $('base-url'); if (baseEl) baseEl.href = GITHUB_BASE_URL; document.body.classList.add('is-teacher'); $('roleBadge').textContent = 'EĞİTMEN'; updateReadOnlyUI(); if (editor) renderPreview(); }
+function unlockTeacherRole() { if (isTeacher) return; isTeacher = true; document.body.classList.add('is-teacher'); $('roleBadge').textContent = 'EĞİTMEN'; updateReadOnlyUI(); if (editor) renderPreview(); }
+unlockTeacherRole();
 require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' } });
 require(['vs/editor/editor.main'], async function () {
     const cached = await loadCurCache(); if (cached && Array.isArray(cached.dersler)) curriculumData = cached;
@@ -206,7 +192,7 @@ require(['vs/editor/editor.main'], async function () {
     editor.onDidChangeCursorPosition(e => { $('lineIndicator').textContent = `S:${e.position.lineNumber}`; });
     ['teacher', 'student'].forEach(ws => { workspaces[ws].full.onDidChangeContent(() => { if (isUpdating || activeSubTab !== 'full') return; const code = workspaces[ws].full.getValue(); parseToParts(ws, code); afterCodeChange(ws, code); }); ['html', 'css', 'js'].forEach(part => { workspaces[ws][part].onDidChangeContent(() => { if (!isUpdating && activeSubTab !== 'full') composeFromParts(ws); }); }); });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, downloadHtml);
-    if (aspAuthorized) unlockTeacherRole(); updateReadOnlyUI(); renderPreview(); renderCurriculum();
+    updateReadOnlyUI(); renderPreview(); renderCurriculum();
 });
 function attrsToString(el) { if (!el || !el.attributes || el.attributes.length === 0) return ''; return Array.from(el.attributes).map(a => a.value === '' ? a.name : `${a.name}="${a.value.replace(/"/g, '&quot;')}"`).join(' '); }
 function parseToParts(ws, htmlStr) {
@@ -278,7 +264,7 @@ function setupConn(conn) { conn.on('open', () => { setConn('🟢 Kursiyer Bağl�
 function applyBoardSync(json) { if (!json) return; if (!fCanvas) { window.pendingBoardState = json; return; } isBoardSyncing = true; fCanvas.loadFromJSON(json, () => { fCanvas.renderAll(); isBoardSyncing = false; }); }
 let syncTimer; function triggerSync(ws, code) { if (activeConn?.open) { clearTimeout(syncTimer); syncTimer = setTimeout(() => activeConn.send({ type: 'ws-sync', ws, code }), 220); } }
 function toggleCollabMode() { collabMode = !collabMode; $('btnCollab').textContent = `🤝 Ortak Yazım${collabMode ? ': AÇIK' : ''}`; $('btnCollab').classList.toggle('active', collabMode); updateReadOnlyUI(); if (activeConn?.open) activeConn.send({ type: 'collab', enabled: collabMode }); }
-function getInviteUrl() { return `${STUDENT_URL}?sinif=${encodeURIComponent($('roomInput').value.trim())}`; }
+function getInviteUrl() { const url = new URL(STUDENT_URL); url.searchParams.set('sinif', $('roomInput').value.trim()); return url.href; }
 function copyInviteLink() { navigator.clipboard.writeText(getInviteUrl()).then(() => alert('Kursiyer Linki Kopyalandı:\n\n' + getInviteUrl())); }
 function waSendInvite() { window.open(`https://wa.me/?text=${encodeURIComponent('Canlı kod dersimiz başlıyor! Katılım linkiniz:\n' + getInviteUrl())}`, '_blank'); }
 function openInCodePen() { $('codepenData').value = JSON.stringify({ title: 'Bilgi Beceri Canlı Ders', html: workspaces[activeWorkspace].html.getValue(), css: workspaces[activeWorkspace].css.getValue(), js: workspaces[activeWorkspace].js.getValue() }); $('codepenForm').submit(); }
