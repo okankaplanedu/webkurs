@@ -167,6 +167,7 @@ window.MonacoEnvironment = { getWorkerUrl: function () { const base = 'https://c
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.2/peerjs.min.js"></script>
 <script>
 const STUDENT_URL = new URL('./kursiyer.html', window.location.href).href;
+const TEACHER_ROOM_STORAGE_KEY = 'wk_teacher_active_room';
 const PEER_PREFIX = "okankaplan-webkurs-";
 const $ = id => document.getElementById(id);
 let curriculumData = { kursAdi: "Bilgi Beceri // Canlı Web Eğitimi", dersler: [{ id: "d0", title: "🚀 0. Kurs Tanıtımı & Yol Haritası", duration: "Açılış", summary: "HTML, CSS, JS, Kütüphaneler, UI Frameworks ve Snippet'ler", homework: "Sekmeleri inceleyin.", code: `<!DOCTYPE html>
@@ -178,7 +179,7 @@ const m={html:{t:"1. HTML5: Web'in Lego İskeleti",c:'<main>\\n  <section>Semant
 function openCacheDB() { return new Promise((res, rej) => { const req = indexedDB.open('WebKursLiveCache', 1); req.onupgradeneeded = e => { if (!e.target.result.objectStoreNames.contains('cur')) e.target.result.createObjectStore('cur', { keyPath: 'id' }); }; req.onsuccess = e => res(e.target.result); req.onerror = e => rej(e.target.error); }); }
 async function saveCurCache(data) { try { const db = await openCacheDB(); db.transaction('cur', 'readwrite').objectStore('cur').put({ id: 'active', data }); } catch {} }
 async function loadCurCache() { try { const db = await openCacheDB(); return await new Promise(res => { const r = db.transaction('cur', 'readonly').objectStore('cur').get('active'); r.onsuccess = () => res(r.result?.data || null); r.onerror = () => res(null); }); } catch { return null; } }
-let editor, workspaces = { teacher: {}, student: {} }, currentLessonId = null;
+let editor, workspaces = { teacher: {}, student: {} }, currentLessonId = null, studioReady = false;
 let activeWorkspace = 'teacher', activeSubTab = 'full', isUpdating = false;
 let currentFontSize = 18, currentTheme = 'vs', logCount = 0;
 let isTeacher = false, collabMode = false;
@@ -186,9 +187,9 @@ let layerCss = true, layerJs = true, xrayOn = false, divMode = false, inspectOn 
 let fCanvas = null, brushOn = false, isBoardSyncing = false, peer = null, activeConn = null, unreadChats = 0;
 let soundNotificationsEnabled = true, soundPrimed = false;
 let teacherSessionEnded = false, activeRoomPeerId = '', teacherReconnectTimer = null, teacherEndingTimer = null, teacherRetryCount = 0;
-function updateSoundButton() { const b = $('soundBtn'); if (b) { b.textContent = soundNotificationsEnabled ? '🔔 Ses Açık' : '🔕 Ses Kapalı'; b.setAttribute('aria-pressed', String(soundNotificationsEnabled)); } }
-function prepareSoundNotifications() { if (soundPrimed) return; soundPrimed = true; ['soundRequest','soundConnected','soundMessage'].forEach(id => { const a = $(id); if (!a) return; const oldMuted = a.muted; a.muted = true; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; a.muted = oldMuted; }).catch(() => { a.muted = oldMuted; }); else { a.pause(); a.currentTime = 0; a.muted = oldMuted; } }); }
-function toggleSoundNotifications() { soundNotificationsEnabled = !soundNotificationsEnabled; updateSoundButton(); if (soundNotificationsEnabled) prepareSoundNotifications(); }
+function updateSoundButton() { const b = $('soundBtn'); if (b) { b.textContent = !soundNotificationsEnabled ? '🔕 Ses Kapalı' : (soundPrimed ? '🔔 Ses Açık' : '🔔 Ses Aç'); b.setAttribute('aria-pressed', String(soundNotificationsEnabled)); } }
+function prepareSoundNotifications() { if (soundPrimed) return; soundPrimed = true; updateSoundButton(); ['soundRequest','soundConnected','soundMessage'].forEach(id => { const a = $(id); if (!a) return; const oldMuted = a.muted; a.muted = true; const p = a.play(); if (p && p.then) p.then(() => { a.pause(); a.currentTime = 0; a.muted = oldMuted; }).catch(() => { a.muted = oldMuted; }); else { a.pause(); a.currentTime = 0; a.muted = oldMuted; } }); }
+function toggleSoundNotifications() { if (soundNotificationsEnabled && !soundPrimed) { prepareSoundNotifications(); return; } soundNotificationsEnabled = !soundNotificationsEnabled; if (soundNotificationsEnabled) prepareSoundNotifications(); updateSoundButton(); }
 function playNotificationSound(kind) { if (!soundNotificationsEnabled) return; const id = ({request:'soundRequest',connected:'soundConnected',message:'soundMessage'})[kind]; const a = id && $(id); if (!a) return; a.pause(); a.currentTime = 0; a.play().catch(() => {}); }
 updateSoundButton();
 function unlockTeacherRole() { if (isTeacher) return; isTeacher = true; document.body.classList.add('is-teacher'); $('roleBadge').textContent = 'EĞİTMEN'; updateReadOnlyUI(); if (editor) renderPreview(); }
@@ -204,6 +205,8 @@ require(['vs/editor/editor.main'], async function () {
     ['teacher', 'student'].forEach(ws => { workspaces[ws].full.onDidChangeContent(() => { if (isUpdating || activeSubTab !== 'full') return; const code = workspaces[ws].full.getValue(); parseToParts(ws, code); afterCodeChange(ws, code); }); ['html', 'css', 'js'].forEach(part => { workspaces[ws][part].onDidChangeContent(() => { if (!isUpdating && activeSubTab !== 'full') composeFromParts(ws); }); }); });
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, downloadHtml);
     updateReadOnlyUI(); renderPreview(); renderCurriculum();
+    studioReady = true;
+    resumeTeacherSessionAfterRefresh();
 });
 function attrsToString(el) { if (!el || !el.attributes || el.attributes.length === 0) return ''; return Array.from(el.attributes).map(a => a.value === '' ? a.name : `${a.name}="${a.value.replace(/"/g, '&quot;')}"`).join(' '); }
 function parseToParts(ws, htmlStr) {
@@ -283,10 +286,11 @@ function scheduleTeacherSignalReconnect() {
 }
 function scheduleTeacherPeerRestart() {
     if (teacherSessionEnded || !activeRoomPeerId || teacherReconnectTimer) return;
+    const wait = Math.min(30000, 1500 * (2 ** Math.min(teacherRetryCount++, 5)));
     teacherReconnectTimer = setTimeout(() => {
         teacherReconnectTimer = null;
         if (!teacherSessionEnded && !peer && activeRoomPeerId) createTeacherPeer(activeRoomPeerId);
-    }, 2500);
+    }, wait);
 }
 function rejectStudentConnection(conn, type) {
     let answered = false;
@@ -317,7 +321,13 @@ function createTeacherPeer(roomId) {
     currentPeer.on('disconnected', () => { if (peer === currentPeer && !teacherSessionEnded) scheduleTeacherSignalReconnect(); });
     currentPeer.on('error', err => {
         if (peer !== currentPeer || teacherSessionEnded) return;
-        if (err.type === 'unavailable-id') { setConn('🔴 Bu oda başka bir eğitmen sekmesinde açık', 'var(--c-err-bg)'); return; }
+        if (err.type === 'unavailable-id') {
+            setConn('🟡 Oda önceki oturumdan ayrılıyor; yeniden deneniyor…', 'var(--c-js-bg)');
+            try { currentPeer.destroy(); } catch {}
+            if (peer === currentPeer) peer = null;
+            if (localStorage.getItem(TEACHER_ROOM_STORAGE_KEY)) scheduleTeacherPeerRestart();
+            return;
+        }
         setConn('🟡 Bağlantı hatası (' + err.type + '); yeniden deneniyor…', 'var(--c-js-bg)');
         scheduleTeacherSignalReconnect();
     });
@@ -331,11 +341,13 @@ function createTeacherPeer(roomId) {
 }
 function startTeacherSession() {
     if (!isTeacher) return;
+    if (!studioReady) { setConn('🟡 Editör hazırlanıyor; birazdan tekrar deneyin', 'var(--c-js-bg)'); return; }
     if (teacherEndingTimer) { setConn('🟠 Ders kapatılıyor; lütfen bekleyin…', 'var(--c-js-bg)'); return; }
     prepareSoundNotifications();
     const roomId = cleanRoomId();
     if (peer && !peer.destroyed) {
         if (roomId !== activeRoomPeerId) { setConn('🟡 Oda değiştirmek için önce “Dersi Bitir”e basın', 'var(--c-js-bg)'); return; }
+        localStorage.setItem(TEACHER_ROOM_STORAGE_KEY, $('roomInput').value.trim());
         teacherSessionEnded = false;
         if (peer.disconnected) { scheduleTeacherSignalReconnect(); try { peer.reconnect(); } catch {} }
         else setConn(activeConn?.open ? '🟢 Kursiyer Bağlı' : '🟡 Kursiyer Bekleniyor', activeConn?.open ? 'var(--c-ok-bg)' : 'var(--c-js-bg)');
@@ -343,11 +355,22 @@ function startTeacherSession() {
     }
     clearTimeout(teacherReconnectTimer); teacherReconnectTimer = null;
     teacherSessionEnded = false; teacherRetryCount = 0; activeRoomPeerId = roomId;
+    localStorage.setItem(TEACHER_ROOM_STORAGE_KEY, $('roomInput').value.trim());
     createTeacherPeer(roomId);
+}
+function resumeTeacherSessionAfterRefresh() {
+    if (peer && !peer.destroyed) return;
+    const savedRoom = localStorage.getItem(TEACHER_ROOM_STORAGE_KEY);
+    if (!savedRoom) return;
+    $('roomInput').value = savedRoom;
+    teacherSessionEnded = false; teacherRetryCount = 0; activeRoomPeerId = cleanRoomId();
+    setConn('🟡 Sayfa yenilendi; ders odası yeniden kuruluyor…', 'var(--c-js-bg)');
+    createTeacherPeer(activeRoomPeerId);
 }
 function endTeacherSession() {
     if (teacherEndingTimer) return;
     teacherSessionEnded = true;
+    localStorage.removeItem(TEACHER_ROOM_STORAGE_KEY);
     clearTimeout(teacherReconnectTimer); teacherReconnectTimer = null;
     const oldConn = activeConn, oldPeer = peer;
     setConn('🟠 Ders kapatılıyor…', 'var(--c-js-bg)');
